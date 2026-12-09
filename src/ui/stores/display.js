@@ -98,6 +98,8 @@ export const useDisplayStore = defineStore('gev-display', () => {
     style.value = markRaw(next);
   }
 
+  const [flood, publishFlood] = presented();
+
   /** The map source chips and status; null until the controls first render. */
   const [mapSource, publishMapSource] = presented();
 
@@ -167,6 +169,8 @@ export const useDisplayStore = defineStore('gev-display', () => {
     publishMapSource,
     mapSourceControls,
     connectMapSource,
+    flood,
+    publishFlood,
     mapLayers,
     publishMapLayer,
     connect,

@@ -422,6 +422,32 @@ export function createCesiumGlobe(
     return out;
   }
 
+  // Cesium's sun and default 3D tilesets follow scene time. The globe
+  // normally only receives shadows. During a study terrain also casts them.
+  let endSunStudy = null;
+  function beginSunStudy() {
+    if (endSunStudy) return endSunStudy;
+    const globe = scene.globe;
+    const map = scene.shadowMap;
+    const terrainMode = globe.shadows;
+    const shadows = map.enabled;
+    sky.lighting = globe.enableLighting;
+    globe.enableLighting = true;
+    globe.shadows = Cesium.ShadowMode.ENABLED;
+    map.enabled = true;
+    const release = () => {
+      if (endSunStudy !== release) return;
+      endSunStudy = null;
+      globe.enableLighting = sky.lighting;
+      globe.shadows = terrainMode;
+      map.enabled = shadows;
+      requestRender('sky');
+    };
+    endSunStudy = release;
+    requestRender('sky');
+    return release;
+  }
+
   function setSky(settings) {
     Object.assign(sky, settings);
     if ('atmosphere' in settings) {
@@ -439,7 +465,7 @@ export function createCesiumGlobe(
     if ('moon' in settings && scene.moon) scene.moon.show = sky.moon;
     if ('fog' in settings && scene.fog) scene.fog.enabled = sky.fog;
     if ('lighting' in settings && scene.globe)
-      scene.globe.enableLighting = sky.lighting;
+      scene.globe.enableLighting = Boolean(endSunStudy) || sky.lighting;
     requestRender('sky');
   }
 
@@ -652,6 +678,7 @@ export function createCesiumGlobe(
       return progressListeners.on(cb);
     },
   };
+  if (scene.globe && scene.shadowMap) port.sky.beginSunStudy = beginSunStudy;
   if (can('globeVisibility'))
     port.isGlobeVisible = () => scene.globe?.show === true;
   if (can('surfaceIdentity')) port.surfaceVersion = readSurfaceVersion;
@@ -670,6 +697,7 @@ export function createCesiumGlobe(
     port,
     dispose() {
       if (disposed) return;
+      endSunStudy?.();
       disposed = true;
       photorealGen += 1;
       if (parked) {

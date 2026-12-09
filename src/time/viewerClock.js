@@ -1,4 +1,19 @@
 import { findFrame } from '../render/rendererOf.js';
+import { worldTimeFor } from './worldClock.js';
+
+const previews = new WeakMap();
+const skyTime = worldTimeFor('sky');
+
+/** A sun study changes only the sky drawn by this viewer. */
+export function viewerSkyTime(viewer) {
+  return previews.get(viewer) ?? skyTime();
+}
+
+export function setSkyPreviewTime(viewer, ms) {
+  if (ms === null) previews.delete(viewer);
+  else previews.set(viewer, ms);
+  findFrame(viewer)?.requestRender('sky-preview');
+}
 
 /**
  * Draw the sky at the world time: the sun, moon, stars, atmosphere and the

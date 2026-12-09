@@ -21,11 +21,8 @@ import {
   PI_OVER_TWO,
   toRadians,
 } from './geo/vector.js';
-import { worldClock, worldTimeFor } from './time/worldClock.js';
+import { viewerSkyTime } from './time/viewerClock.js';
 import { KEYHOLE_OUTER_RADIUS } from './styles/sensorWarp.js';
-
-// The ring shows the sun and moon at the time the sky is drawn.
-const skyTime = worldTimeFor('sky');
 
 /**
  * Outer edge of the NVG/FLIR keyhole in normalized shader space: the sensor
@@ -470,18 +467,7 @@ export class CelestialRing {
       if (typeof document !== 'undefined' && document.hidden) return;
       governorRequestRender('celestial-ephemeris');
     }, 60_000);
-    // A jump in the world time moves the sun and moon at once.
-    // Played through, the sky moves on each minute of world time it passes.
     this._ephemerisWorldMs = null;
-    this._unsubscribeWorldTime = worldClock.subscribe(({ timeMs }) => {
-      if (
-        this._ephemerisWorldMs !== null &&
-        Math.abs(timeMs - this._ephemerisWorldMs) < EPHEMERIS_WORLD_STEP_MS
-      )
-        return;
-      this._ephemerisWorldMs = timeMs;
-      this._ephemerisDirty = true;
-    });
     this.setEnabled(this.enabled);
   }
 
@@ -828,7 +814,15 @@ export class CelestialRing {
       return;
     }
 
-    if (!this._updateEphemeris(skyTime())) return;
+    const ms = viewerSkyTime(this.viewer);
+    if (
+      this._ephemerisWorldMs === null ||
+      Math.abs(ms - this._ephemerisWorldMs) >= EPHEMERIS_WORLD_STEP_MS
+    ) {
+      this._ephemerisDirty = true;
+      this._ephemerisWorldMs = ms;
+    }
+    if (!this._updateEphemeris(ms)) return;
     this._present({ ephemerisUpdates: String(this._ephemerisUpdateCount) });
     const pose = cameraOf(this.viewer).pose();
     const sunProjection = celestialScreenAngle(
@@ -916,8 +910,6 @@ export class CelestialRing {
       clearInterval(this._ephemerisTimer);
       this._ephemerisTimer = null;
     }
-    this._unsubscribeWorldTime?.();
-    this._unsubscribeWorldTime = null;
     if (this._removePostRender) this._removePostRender();
     this._removePostRender = null;
     if (this._shown()) {

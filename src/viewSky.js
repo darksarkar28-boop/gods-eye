@@ -6,7 +6,10 @@
  * stays as the renderer draws it. Distance fog is left to the styles that
  * switch it (infrared).
  */
-import { findGlobe } from './render/rendererOf.js';
+import { groundAtViewCentre } from './render/viewCentre.js';
+import { localSunAngles, sunStudyTime } from './sky/sunStudy.js';
+import { setSkyPreviewTime, viewerSkyTime } from './time/viewerClock.js';
+import { findCamera, findGlobe } from './render/rendererOf.js';
 
 const STORAGE_KEY = 'godsEyeView.viewSky';
 /** The switches the panel lists, in its order. */
@@ -55,9 +58,38 @@ export function createViewSky(
   const choice = readSaved(storage);
   if (Object.keys(choice).length) sky.set(choice);
 
+  let preview = null;
+  let releaseShadows = null;
+  let offMove = null;
+
+  function studyView() {
+    if (preview === null) return null;
+    const date = new Date(preview);
+    const iso = date.toISOString();
+    const ground = groundAtViewCentre(viewer);
+    return {
+      date: iso.slice(0, 10),
+      time: iso.slice(11, 16),
+      minute: date.getUTCHours() * 60 + date.getUTCMinutes(),
+      angles: ground ? localSunAngles(ground.position, preview) : null,
+    };
+  }
+
+  function stopStudy() {
+    if (preview === null) return;
+    offMove?.();
+    offMove = null;
+    preview = null;
+    releaseShadows();
+    releaseShadows = null;
+    setSkyPreviewTime(viewer, null);
+  }
+
   function publish() {
     const shown = sky.get();
     store.publishSky({
+      canStudy: Boolean(sky.beginSunStudy),
+      study: studyView(),
       switches: Object.fromEntries(
         SKY_SWITCHES.map((key) => [key, Boolean(shown[key])]),
       ),
@@ -81,6 +113,23 @@ export function createViewSky(
   }
 
   const token = store.connect({
+    toggleSunStudy() {
+      if (!sky.beginSunStudy) return;
+      if (preview === null) {
+        preview = Math.floor(viewerSkyTime(viewer) / 60000) * 60000;
+        releaseShadows = sky.beginSunStudy();
+        setSkyPreviewTime(viewer, preview);
+        offMove = findCamera(viewer)?.on('moveEnd', publish);
+      } else stopStudy();
+      publish();
+    },
+    setSunStudyTime(date, minute) {
+      const ms = sunStudyTime(date, minute);
+      if (preview === null || ms === null || ms === preview) return;
+      preview = ms;
+      setSkyPreviewTime(viewer, ms);
+      publish();
+    },
     setSkySwitch(key, on) {
       if (!SKY_SWITCHES.includes(key)) return;
       apply({ [key]: Boolean(on) });
@@ -96,6 +145,7 @@ export function createViewSky(
 
   return {
     destroy() {
+      stopStudy();
       if (token) store.detach(token);
       store.publishSky(null);
     },

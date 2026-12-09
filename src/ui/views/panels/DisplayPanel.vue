@@ -288,7 +288,7 @@ const allocationOptions = computed(() => [
     </div>
     <div v-if="performance && performance.dynamicScalingSupported" class="pp-slider-row visible" id="dynamic-scaling-row">
       <UiButton class="pp-toggle-btn" id="dynamic-scaling-toggle" :pressed="performance.dynamicScaling" pressed-class="active" @click="act('setDynamicScaling', !performance.dynamicScaling)" :title="t('Automatically scale 3D tile resolution to hold 60 FPS during panning and zooming')">
-        <UiIcon class="pp-icon" name="speed" :size="null" />
+        <UiIcon class="pp-icon" name="tune" :size="null" />
         <span class="pp-label">{{ t('Dynamic 60 FPS Scaling') }}</span>
       </UiButton>
     </div>

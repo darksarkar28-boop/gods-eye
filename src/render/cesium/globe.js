@@ -678,7 +678,7 @@ export function createCesiumGlobe(
       return progressListeners.on(cb);
     },
   };
-  if (scene.globe && scene.shadowMap) port.sky.beginSunStudy = beginSunStudy;
+  if (can('sunStudy')) port.sky.beginSunStudy = beginSunStudy;
   if (can('globeVisibility'))
     port.isGlobeVisible = () => scene.globe?.show === true;
   if (can('surfaceIdentity')) port.surfaceVersion = readSurfaceVersion;
@@ -734,6 +734,8 @@ provideUnboundGlobe((viewer) => {
     capabilities.add('globeVisibility');
   // The globe's surface shading needs a globe to shade.
   if (viewer.scene.globe) capabilities.add('surfaceShading');
+  if (viewer.scene.globe && viewer.scene.shadowMap)
+    capabilities.add('sunStudy');
   const { port, dispose } = createCesiumGlobe(viewer, {
     capabilities,
     requestRender: () => viewer.scene.requestRender?.(),

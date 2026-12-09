@@ -7,7 +7,8 @@ import { worldClock } from './time/worldClock.js';
 import { viewerSkyTime } from './time/viewerClock.js';
 import { createViewSky } from './viewSky.js';
 
-function setup(saved = new Map(), renderer = createStubRenderer()) {
+function setup(saved = new Map()) {
+  const renderer = createStubRenderer();
   const host = {};
   const unbind = bindRenderer(host, renderer);
   const published = [];
@@ -94,10 +95,8 @@ test('destroy hides the group and stops answering its controls', () => {
 });
 
 test('preview scrubs only this sky and restores the current replay on close or teardown', (t) => {
-  const renderer = createStubRenderer();
-  let releases = 0;
-  renderer.globe.sky.beginSunStudy = () => () => { releases += 1; };
-  const s = setup(new Map(), renderer);
+  const s = setup();
+  const initialLighting = s.renderer.globe.sky.get().lighting;
   const replay = Date.parse('2026-06-17T12:15:32Z');
   t.after(() => worldClock.goLive());
   worldClock.seek(replay);
@@ -116,7 +115,7 @@ test('preview scrubs only this sky and restores the current replay on close or t
   assert.equal(viewerSkyTime(s.host), replay + 60000);
   s.act('toggleSunStudy');
   s.done();
-  assert.equal(releases, 2);
+  assert.equal(s.renderer.globe.sky.get().lighting, initialLighting);
   assert.equal(viewerSkyTime(s.host), replay + 60000);
   assert.equal(s.saved.size, 0);
 });

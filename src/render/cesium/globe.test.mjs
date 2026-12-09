@@ -1530,7 +1530,7 @@ test('sun study casts and receives terrain shadows while preserving sky preferen
   scene.shadowMap = { enabled: false };
   const { port, dispose } = createCesiumGlobe(
     { scene },
-    { capabilities: ALL, requestRender() {} },
+    { capabilities: new Set([...ALL, 'sunStudy']), requestRender() {} },
   );
   const release = port.sky.beginSunStudy();
   assert.equal(port.sky.get().lighting, true);

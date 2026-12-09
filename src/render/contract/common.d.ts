@@ -171,6 +171,8 @@ export type Capability =
   | 'imageryDecoded'
   /** Wind-relief and similar shading of the globe surface. */
   | 'surfaceShading'
+  /** Terrain and 3D tiles cast solar shadows during a temporary sky preview. */
+  | 'sunStudy'
   /** A version of what surface heights answer against (`globe.surfaceVersion`). */
   | 'surfaceIdentity'
   /** Main-thread tile hooks: `tileTransform`, `admit` and `canvas` imagery. */

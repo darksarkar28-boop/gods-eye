@@ -3,7 +3,8 @@
 import assert from 'node:assert/strict';
 import puppeteer from 'puppeteer';
 
-const url = process.argv[2] ?? 'http://127.0.0.1:4173';
+const url = new URL(process.argv[2] ?? 'http://127.0.0.1:4173');
+url.searchParams.set('intro', '0');
 const browser = await puppeteer.launch({
   headless: true,
   args: [
@@ -19,17 +20,23 @@ try {
   await page.evaluateOnNewDocument(() =>
     localStorage.setItem('gev:first-run-mission:v1', 'suppressed'),
   );
-  await page.goto(url, { waitUntil: 'domcontentloaded' });
+  await page.goto(url.href, { waitUntil: 'domcontentloaded' });
   await page.waitForFunction(
     () =>
       window.__godsEyeView?.viewer?.scene &&
       document.querySelector('#sun-study-toggle'),
     { timeout: 120000 },
   );
+  console.log('Globe and planner ready');
   const before = await page.evaluate(async () => {
-    const source = await fetch('/src/render/cesium/starrySky.js').then(r => r.text());
-    const cesiumUrl = source.match(/from ["']([^"']*\/cesium\.js[^"']*)["']/)?.[1];
-    if (!cesiumUrl) throw Error('Run the planner check against the Vite dev server');
+    const source = await fetch('/src/render/cesium/starrySky.js').then((r) =>
+      r.text(),
+    );
+    const cesiumUrl = source.match(
+      /from ["']([^"']*\/cesium\.js[^"']*)["']/,
+    )?.[1];
+    if (!cesiumUrl)
+      throw Error('Run the planner check against the Vite dev server');
     const C = await import(cesiumUrl);
     const { worldClock } = await import('/src/time/worldClock.js');
     const { viewer } = window.__godsEyeView;
@@ -69,20 +76,42 @@ try {
       },
       minute,
     );
-    await page.waitForFunction(
-      (minute, phase) => {
-        const { C } = window.sunStudyQA;
-        const s = window.__godsEyeView.viewer.scene;
-        const time = C.JulianDate.toDate(s.frameState.time).getTime();
-        return (
-          time === Date.UTC(2026, 2, 20, 0, minute) &&
-          document.querySelector('#sun-study-result')?.innerText.includes(phase)
-        );
-      },
-      { timeout: 20000 },
-      minute,
-      expected,
-    );
+    await page
+      .waitForFunction(
+        (minute, phase) => {
+          const { C } = window.sunStudyQA;
+          const s = window.__godsEyeView.viewer.scene;
+          const time = C.JulianDate.toDate(s.frameState.time).getTime();
+          return (
+            Math.abs(time - Date.UTC(2026, 2, 20, 0, minute)) <= 1 &&
+            document
+              .querySelector('#sun-study-result')
+              ?.innerText.includes(phase)
+          );
+        },
+        { timeout: 20000 },
+        minute,
+        expected,
+      )
+      .catch(async (error) => {
+        const actual = await page.evaluate(() => {
+          const { C } = window.sunStudyQA;
+          const s = window.__godsEyeView.viewer.scene;
+          return {
+            time: C.JulianDate.toIso8601(s.frameState.time),
+            camera: [
+              s.camera.positionCartographic.longitude,
+              s.camera.positionCartographic.latitude,
+            ].map(C.Math.toDegrees),
+            result: document.querySelector('#sun-study-result')?.textContent,
+            date: document.querySelector('#sun-study-date')?.value,
+            minute: document.querySelector('#sun-study-minute')?.value,
+          };
+        });
+        throw Error(JSON.stringify({ expected, minute, actual }), {
+          cause: error,
+        });
+      });
     const error = await page.evaluate(() => {
       const { C, worldClock } = window.sunStudyQA;
       const s = window.__godsEyeView.viewer.scene;

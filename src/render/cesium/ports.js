@@ -117,6 +117,7 @@ export function cesiumCapabilities(scene, only) {
     // The marker sweep's command swap is tested against one Cesium version.
     ...(screenModulationSupported() ? ['screenModulation'] : []),
     ...GLOBE_CAPABILITIES,
+    ...(scene?.globe && scene.shadowMap ? ['sunStudy'] : []),
     ...queryCapabilities(scene),
     // Frame timing on the GPU, where the context has timer queries.
     ...(gpuTimerOf(webglContext(scene)) ? ['gpuTiming'] : []),

@@ -1,10 +1,44 @@
-/** Graphics quality in the Display panel. Auto resolves once per renderer boot. */
+/**
+ * Graphics quality, Low-End GPU Mode, Dynamic Tile Resolution Scaling, and
+ * 2.5D Fallback in the Display panel (Y1-14). Auto resolves once per renderer boot.
+ */
+import {
+  createDynamicTileScaler,
+  detectHardwareTier,
+} from './render/hardwareTier.js';
+import { recordFrameTiming, setLowEndMode } from './renderGovernor.js';
+
 const STORAGE_KEY = 'godsEyeView.qualityPreset';
-const PRESETS = {
-  balanced: { dprCap: 1.5, msaa: 2, tiles3dDetail: 0.55, terrainDetail: 0.6 },
-  high: { dprCap: 2, msaa: 4, tiles3dDetail: 0.85, terrainDetail: 0.85 },
-  ultra: { dprCap: Infinity, msaa: 4, tiles3dDetail: 1, terrainDetail: 1 },
-};
+const MODE_25D_KEY = 'godsEyeView.mode25d';
+const DYNAMIC_SCALE_KEY = 'godsEyeView.dynamicScaling';
+
+export const PRESETS = Object.freeze({
+  low: Object.freeze({
+    dprCap: 1,
+    msaa: 0,
+    tiles3dDetail: 0.25,
+    terrainDetail: 0.3,
+    shadows: false,
+  }),
+  balanced: Object.freeze({
+    dprCap: 1.5,
+    msaa: 2,
+    tiles3dDetail: 0.55,
+    terrainDetail: 0.6,
+  }),
+  high: Object.freeze({
+    dprCap: 2,
+    msaa: 4,
+    tiles3dDetail: 0.85,
+    terrainDetail: 0.85,
+  }),
+  ultra: Object.freeze({
+    dprCap: Infinity,
+    msaa: 4,
+    tiles3dDetail: 1,
+    terrainDetail: 1,
+  }),
+});
 
 const isPreset = (value) =>
   typeof value === 'string' &&
@@ -18,10 +52,20 @@ const isPreset = (value) =>
  */
 export function createViewQuality({ quality, store, storage }) {
   let preset = 'auto';
+  let mode25d = false;
+  let dynamicScaling = true;
   try {
     storage ??= globalThis.localStorage;
     const saved = storage?.getItem(STORAGE_KEY);
     if (isPreset(saved)) preset = saved;
+    const saved25d = storage?.getItem(MODE_25D_KEY);
+    if (saved25d === 'true' || saved25d === 'false') {
+      mode25d = saved25d === 'true';
+    }
+    const savedDyn = storage?.getItem(DYNAMIC_SCALE_KEY);
+    if (savedDyn === 'true' || savedDyn === 'false') {
+      dynamicScaling = savedDyn === 'true';
+    }
   } catch {
     // Storage can be inaccessible in embedded or private browsing.
   }
@@ -32,15 +76,43 @@ export function createViewQuality({ quality, store, storage }) {
   } catch {
     // The device facts can be inaccessible even when quality can be set.
   }
+  const hardware = detectHardwareTier(probe);
   const browser = probe?.browser;
-  const auto =
-    browser?.touchOnly === false && (browser.deviceMemory ?? Infinity) > 4
-      ? 'high'
-      : 'balanced';
+  const auto = hardware.recommendedPreset;
   const dpr = browser?.devicePixelRatio ?? globalThis.devicePixelRatio;
   const nativeDpr = Number.isFinite(dpr) && dpr > 0 ? dpr : 1;
   const knobs = probe?.knobs ?? quality?.knobs?.();
+  const mode25dSupported = Array.isArray(knobs)
+    ? knobs.some((item) => item.key === 'mode25d')
+    : false;
+  const dynamicScalingSupported = typeof quality?.signals?.on === 'function';
   let available = typeof quality?.set === 'function';
+
+  // Auto-enable 2.5D fallback on software/WebGL1 hardware if user hasn't explicitly saved a preference.
+  let hasExplicit25d = false;
+  try {
+    hasExplicit25d = ['true', 'false'].includes(storage?.getItem(MODE_25D_KEY));
+  } catch {
+    hasExplicit25d = false;
+  }
+  if (!hasExplicit25d && mode25dSupported && hardware.recommended25d) {
+    mode25d = true;
+  }
+
+  let scaler = null;
+
+  function publishPerf() {
+    store.publishPerformance?.({
+      tier: hardware.tier,
+      lowEndGpu: hardware.lowEndGpu,
+      reasons: hardware.reasons,
+      mode25d,
+      mode25dSupported,
+      dynamicScaling,
+      dynamicScalingSupported,
+      tileScale: scaler ? scaler.diagnostics().scale : 1,
+    });
+  }
 
   function apply() {
     const resolved = preset === 'auto' ? auto : preset;
@@ -62,7 +134,38 @@ export function createViewQuality({ quality, store, storage }) {
       const ignored = quality.set(patch) ?? [];
       available = keys.some((key) => !ignored.includes(key));
     } else available = false;
+
+    setLowEndMode(resolved === 'low');
+    scaler?.setBaseline({
+      tiles3dDetail: details.tiles3dDetail,
+      terrainDetail: details.terrainDetail,
+    });
     store.publishQuality({ preset, resolved, available });
+    publishPerf();
+  }
+
+  if (dynamicScalingSupported && available) {
+    scaler = createDynamicTileScaler({
+      quality,
+      enabled: dynamicScaling,
+      onScaleChange: () => publishPerf(),
+    });
+  }
+
+  const offFrameTiming = dynamicScalingSupported
+    ? quality.signals.on('frame', (signal) => {
+        const frameMs = Math.max(
+          Number(signal?.cpuMs) || 0,
+          Number(signal?.gpuMs) || 0,
+        );
+        if (frameMs > 0) recordFrameTiming(frameMs);
+      })
+    : () => {};
+
+  function applyMode25d() {
+    if (!mode25dSupported || !available) return;
+    quality.set({ mode25d });
+    publishPerf();
   }
 
   const token = store.connect({
@@ -76,13 +179,42 @@ export function createViewQuality({ quality, store, storage }) {
         // The choice lasts this visit.
       }
     },
+    setMode25d(next) {
+      const flag = Boolean(next);
+      if (!mode25dSupported || !available || flag === mode25d) return;
+      mode25d = flag;
+      applyMode25d();
+      try {
+        storage?.setItem(MODE_25D_KEY, String(mode25d));
+      } catch {
+        // The choice lasts this visit.
+      }
+    },
+    setDynamicScaling(next) {
+      const flag = Boolean(next);
+      if (!dynamicScalingSupported || flag === dynamicScaling) return;
+      dynamicScaling = flag;
+      scaler?.setEnabled(dynamicScaling);
+      publishPerf();
+      try {
+        storage?.setItem(DYNAMIC_SCALE_KEY, String(dynamicScaling));
+      } catch {
+        // The choice lasts this visit.
+      }
+    },
   });
+
   apply();
+  if (mode25d && mode25dSupported && available) applyMode25d();
 
   return {
     destroy() {
+      offFrameTiming?.();
+      scaler?.destroy();
+      setLowEndMode(false);
       store.detach(token);
       store.publishQuality(null);
+      store.publishPerformance?.(null);
     },
   };
 }

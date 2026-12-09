@@ -22,7 +22,7 @@ import VisualPresets from './VisualPresets.vue';
 // and each publishes them; until they do, the panel shows its initial markup.
 // Draw and Import live in TOOLS (LayerPanelsView).
 const display = useDisplayStore();
-const { view, models3d, parameters, cockpitPortal, groups, sky, frameRate, quality } = storeToRefs(display);
+const { view, models3d, parameters, cockpitPortal, groups, sky, frameRate, quality, performance } = storeToRefs(display);
 // Cockpit borrows these controls while it is open; otherwise they stay here.
 const detectionTarget = computed(() => cockpitPortal.value?.detection ?? null);
 const modelsTarget = computed(() => cockpitPortal.value?.models3d ?? null);
@@ -69,6 +69,7 @@ const skyRows = computed(() => [
 ]);
 const qualityOptions = computed(() => [
   { value: 'auto', label: t('Auto') },
+  { value: 'low', label: t('Low', { context: 'Display quality' }) },
   { value: 'balanced', label: t('Balanced') },
   { value: 'high', label: t('High', { context: 'Display quality' }) },
   { value: 'ultra', label: t('Ultra', { context: 'Display quality' }) },
@@ -76,7 +77,9 @@ const qualityOptions = computed(() => [
 const autoTier = computed(() =>
   quality.value?.resolved === 'high'
     ? t('High', { context: 'Display quality' })
-    : t('Balanced'),
+    : quality.value?.resolved === 'low'
+      ? t('Low', { context: 'Display quality' })
+      : t('Balanced'),
 );
 const models3dOn = computed(() => models3d.value?.pressed ?? true);
 const modelsMode = computed(() => models3d.value?.mode ?? 'proximity');
@@ -276,6 +279,18 @@ const allocationOptions = computed(() => [
     </div>
     <div class="pp-slider-row visible">
       <UiSegmented class="pp-mode-seg" item-class="pp-mode-btn" keyboard="radio" :label="t('Quality')" aria-describedby="quality-hint" :options="qualityOptions" :model-value="quality.preset" :disabled="!quality.available" @update:model-value="act('setQualityPreset', $event)" />
+    </div>
+    <div v-if="performance && performance.mode25dSupported" class="pp-slider-row visible" id="mode-25d-row">
+      <UiButton class="pp-toggle-btn" id="mode-25d-toggle" :pressed="performance.mode25d" pressed-class="active" @click="act('setMode25d', !performance.mode25d)" :title="t('Lightweight 2.5D Columbus View fallback for low-end laptop GPUs')">
+        <UiIcon class="pp-icon" name="map" :size="null" />
+        <span class="pp-label">{{ t('2.5D Fallback') }}</span>
+      </UiButton>
+    </div>
+    <div v-if="performance && performance.dynamicScalingSupported" class="pp-slider-row visible" id="dynamic-scaling-row">
+      <UiButton class="pp-toggle-btn" id="dynamic-scaling-toggle" :pressed="performance.dynamicScaling" pressed-class="active" @click="act('setDynamicScaling', !performance.dynamicScaling)" :title="t('Automatically scale 3D tile resolution to hold 60 FPS during panning and zooming')">
+        <UiIcon class="pp-icon" name="speed" :size="null" />
+        <span class="pp-label">{{ t('Dynamic 60 FPS Scaling') }}</span>
+      </UiButton>
     </div>
   </div>
   <!-- Frame rate: the most frames a second the globe draws. -->

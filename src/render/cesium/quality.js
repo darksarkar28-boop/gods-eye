@@ -305,6 +305,18 @@ export function createCesiumQuality(
         cost: 0.2,
       },
     );
+    if (
+      !scene.scene3DOnly &&
+      typeof scene.morphToColumbusView === 'function' &&
+      typeof scene.morphTo3D === 'function'
+    ) {
+      list.push({
+        key: 'mode25d',
+        kind: 'boolean',
+        default: scene.mode === Cesium.SceneMode.COLUMBUS_VIEW,
+        cost: 0.7,
+      });
+    }
     return list;
   }
 
@@ -343,6 +355,22 @@ export function createCesiumQuality(
       const fps = inRange(value, 0, MAX_FPS);
       if (fps !== null) fpsCap.set(fps);
     },
+    mode25d(value) {
+      if (
+        scene.scene3DOnly ||
+        typeof scene.morphToColumbusView !== 'function' ||
+        typeof scene.morphTo3D !== 'function'
+      ) {
+        return false;
+      }
+      if (Boolean(value)) {
+        if (scene.mode !== Cesium.SceneMode.COLUMBUS_VIEW) {
+          scene.morphToColumbusView(0);
+        }
+      } else if (scene.mode !== Cesium.SceneMode.SCENE3D) {
+        scene.morphTo3D(0);
+      }
+    },
   };
 
   function get() {
@@ -355,7 +383,37 @@ export function createCesiumQuality(
     if (scene.shadowMap) settings.shadows = Boolean(scene.shadowMap.enabled);
     if (msaaOptions().length > 1)
       settings.msaa = toContractMsaa(scene.msaaSamples);
+    if (
+      !scene.scene3DOnly &&
+      typeof scene.morphToColumbusView === 'function' &&
+      typeof scene.morphTo3D === 'function'
+    ) {
+      settings.mode25d = scene.mode === Cesium.SceneMode.COLUMBUS_VIEW;
+    }
     return settings;
+  }
+
+  function gpuInfo() {
+    if (
+      typeof gl?.getExtension !== 'function' ||
+      typeof gl?.getParameter !== 'function'
+    ) {
+      return {};
+    }
+    try {
+      const ext = gl.getExtension('WEBGL_debug_renderer_info');
+      if (!ext) return {};
+      const renderer = gl.getParameter(ext.UNMASKED_RENDERER_WEBGL);
+      const vendor = gl.getParameter(ext.UNMASKED_VENDOR_WEBGL);
+      return {
+        ...(typeof renderer === 'string' && renderer
+          ? { gpuRenderer: renderer }
+          : {}),
+        ...(typeof vendor === 'string' && vendor ? { gpuVendor: vendor } : {}),
+      };
+    } catch {
+      return {};
+    }
   }
 
   function device() {
@@ -364,6 +422,7 @@ export function createCesiumQuality(
       maxTextureSize: limits.maximumTextureSize,
       msaaSamples: scene.msaaSupported ? msaaOptions() : [0],
       gpuTimer: Boolean(gpuTimer),
+      ...gpuInfo(),
     };
   }
 

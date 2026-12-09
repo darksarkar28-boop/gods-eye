@@ -17,6 +17,8 @@ export interface QualitySettings {
   imageryDetail: number;
   tilesCacheBytes: number;
   shadows: boolean;
+  /** A lightweight projected scene where the renderer can switch view modes. */
+  mode25d: boolean;
   /** Detail of the atmosphere; whether it shows is `globe.sky`'s. */
   atmosphere: 'low' | 'high';
   /** Detail of the Milky Way; its brightness is `globe.sky`'s. */

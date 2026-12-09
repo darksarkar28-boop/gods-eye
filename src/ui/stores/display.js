@@ -74,6 +74,9 @@ export const useDisplayStore = defineStore('gev-display', () => {
   /** Graphics quality: the selected preset, its resolved tier and renderer support. */
   const [quality, publishQuality] = presented();
 
+  /** Low-end GPU mode, dynamic tile scaling, and 2.5D fallback status (Y1-14). */
+  const [performance, publishPerformance] = presented();
+
   /** The Draw controls; null until the draw tool first renders. */
   const draw = shallowRef(null);
 
@@ -151,6 +154,8 @@ export const useDisplayStore = defineStore('gev-display', () => {
     publishFrameRate,
     quality,
     publishQuality,
+    performance,
+    publishPerformance,
     draw,
     publishDraw,
     geoImport,

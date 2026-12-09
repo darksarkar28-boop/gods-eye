@@ -24,6 +24,8 @@ import { useStoriesStore } from '../ui/stores/stories.js';
 import { SceneDirector } from '../scenes/director.js';
 import { initAnnotations } from '../annotations/index.js';
 import { initDrawTool } from '../annotations/drawTool.js';
+import { createWatchZoneEngine } from '../annotations/watchZones.js';
+import { createLiveStreamReader } from '../annotations/watchZoneStreams.js';
 import {
   claimPointer,
   isPointerFree,
@@ -281,6 +283,19 @@ export function createApplicationTools({
   // goes through the shell's navigation policy, as Import's does.
   // `drawMarkActions` are an application's own buttons on a drawn area's or
   // line's row (annotations/drawMarks.js); the standalone shell adds none.
+  const watchZones = createWatchZoneEngine({
+    readStreams: createLiveStreamReader(dataManager),
+  });
+  watchZones.onTrigger((ev) => {
+    styleManager._showToast?.(
+      t('Watch Zone {zone}: {entity}', {
+        zone: ev.zoneName,
+        entity: ev.entityLabel,
+      }),
+    );
+  });
+  watchZones.start();
+  defer(() => watchZones.destroy());
   const drawTool = initDrawTool({
     viewer,
     annotations,
@@ -288,6 +303,7 @@ export function createApplicationTools({
     publish: (view) => displayStore.publishDraw(view),
     connect: connectDisplay,
     markActions: drawMarkActions,
+    watchZones,
   });
   defer(() => drawTool?.destroy());
   // TOOLS ▸ Import: the person's own GeoJSON/KML/KMZ/GPX files, each its

@@ -1784,6 +1784,22 @@ export function createNewsLayer({
         if (params.focus === true) focusReport(selected());
       }
     },
+    // Only published, geotagged reports from the enabled feed can trigger a zone.
+    getWatchReports() {
+      if (!enabled) return [];
+      return feed.items.flatMap((report) =>
+        report.pins.map((pin, index) => ({
+          id: report.id + ':' + index,
+          lat: pin.lat,
+          lon: pin.lon,
+          title: report.titleEn || report.title,
+          summary: report.snippet,
+          category: report.category,
+          place: pin.place,
+          source: report.publisher,
+        })),
+      );
+    },
     getRowControls() {
       return {
         // ‹ Prev · Next › step through the reports the News list shows (the

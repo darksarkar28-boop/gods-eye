@@ -28,6 +28,7 @@ const detectionTarget = computed(() => cockpitPortal.value?.detection ?? null);
 const modelsTarget = computed(() => cockpitPortal.value?.models3d ?? null);
 // A control's change goes to its owner (DisplayBindings).
 const act = (name, ...args) => display.act(name, ...args);
+const { flood } = storeToRefs(display);
 const pct = (value) => `${value}%`;
 // The Frame rate row's value: the rate, or Unlimited at its last stop.
 const fpsText = (row) => (row.fps === 0 ? t('Unlimited') : t('{fps} fps', { fps: row.fps }));
@@ -117,6 +118,28 @@ const allocationOptions = computed(() => [
   </div>
   <div class="pp-panel-body ui-scroll" data-rail-scroller :style="pillWords">
   <VisualPresets />
+  <div v-if="flood" class="pp-toggle-group">
+    <UiButton id="flood-toggle" class="pp-toggle-btn" :pressed="flood.enabled" pressed-class="active" @click="act('toggleFlood')">
+      <UiIcon class="pp-icon" name="water_drop" /><span class="pp-label">{{ t('Flood simulator') }}</span>
+    </UiButton>
+    <template v-if="flood.enabled">
+      <div class="pp-slider-row visible">
+        <label for="flood-rise" class="pp-slider-mini-label">{{ t('Water rise') }}</label>
+        <UiSlider id="flood-rise" class="pp-slider" min="0.5" max="50" step="0.5" :model-value="flood.rise" :aria-valuetext="`+${flood.rise} m`" @update:model-value="act('setFloodRise', $event)" />
+        <output for="flood-rise" class="pp-slider-value">+{{ flood.rise }} m</output>
+      </div>
+      <div class="pp-slider-row visible"><UiButton id="flood-recenter" class="pp-mode-btn" @click="act('recenterFlood')">{{ t('Study this location') }}</UiButton>
+        <UiButton v-if="flood.status === 'ready'" id="flood-focus" class="pp-mode-btn" @click="act('focusFlood')">{{ t('Zoom to area') }}</UiButton>
+      </div>
+      <p v-if="flood.status === 'ready'" class="flood-note">{{ t('Centre surface: {height} m above ellipsoid · {lat}°, {lon}°', { height: flood.reference.toFixed(1), lat: flood.location.lat.toFixed(4), lon: flood.location.lon.toFixed(4) }) }}</p>
+      <p id="flood-result" class="flood-note" role="status">
+        <template v-if="flood.status === 'ready'">{{ t('Estimated flooded area: {area} km² · {coverage}% of 1 km² sampled', { area: flood.area.toFixed(3), coverage: flood.coverage }) }}</template>
+        <template v-else-if="flood.status === 'loading'">{{ t('Sampling elevations…') }}</template>
+        <template v-else-if="flood.status === 'no-centre'">{{ t('Point the 3D view at the ground.') }}</template>
+        <template v-else>{{ t('Elevation unavailable at the study centre.') }}</template>
+      </p>
+    </template>
+  </div>
   <!-- Cockpit shows these four groups in its Display popover: each teleports to the slot the Cockpit display portal publishes. While disabled a Teleport stays in place; its 'body' target only keeps server rendering from dropping it. -->
   <p class="pp-section-heading">{{ t('Overlay') }}</p>
   <Teleport :to="cockpitPortal?.hud ?? 'body'" :disabled="!cockpitPortal?.hud">
@@ -329,3 +352,11 @@ const allocationOptions = computed(() => [
 </div>
 </div>
 </template>
+
+<style scoped>
+.flood-note {
+  margin: 0.35rem 0.65rem;
+  font-size: 0.75rem;
+  line-height: 1.4;
+}
+</style>

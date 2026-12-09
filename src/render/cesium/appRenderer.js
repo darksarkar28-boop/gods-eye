@@ -32,6 +32,7 @@ import { installFreeLookHeightLimit } from './freeLookLimit.js';
 import { trimStaleSceneCommands } from './sceneCommandRelease.js';
 import { cesiumViewerOf, recordViewer } from './viewers.js';
 import { installRenderFailureNotice } from './renderFailure.js';
+import { openFloodSurface } from './floodSurface.js';
 import { cesiumCardPreviews } from './cardPreviews.js';
 import { cesiumPhotorealOf } from './globe.js';
 
@@ -208,6 +209,8 @@ export function createCesiumRendererPlugin({
       return {
         // The application's unified CreditsView (#gev-credits) renders credits.
         ownCreditDisplay: false,
+        openFloodSurface: (invalidate) =>
+          openFloodSurface(viewer, renderer.frame, invalidate),
         // Drops the draw commands the scene keeps after it stops drawing
         // them; run after a drawn frame (see sceneCommandRelease.js).
         trimStaleCommands: () => trimStaleSceneCommands(viewer.scene),

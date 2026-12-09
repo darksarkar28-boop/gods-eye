@@ -1039,20 +1039,17 @@ test('Backspace on the page removes the last vertex', () => {
 test("keys on the shape list are the list's, not the drawing's", async () => {
   const h = harness();
   try {
-    const listButton = new FakeElement('BUTTON');
-    listButton.closest = (selector) =>
-      selector === '#draw-mark-list' ? {} : null;
     const elsewhere = new FakeElement('INPUT', 'gev-omnibar-input');
     h.act('toggleDraw');
     h.tool.addVertex(-97.75, 30.26);
     h.tool.addVertex(-97.74, 30.26);
-    h.documentDouble.emit('keydown', { key: 'Escape', target: listButton });
-    assert.equal(
-      h.tool.session.vertices.length,
-      2,
-      'Escape in the list keeps the shape',
-    );
-    assert.equal(h.tool.active, true, 'and keeps Draw on');
+    for (const panel of ['#draw-mark-list', '#watch-zones-panel']) {
+      const button = new FakeElement('BUTTON');
+      button.closest = (selector) => (selector === panel ? button : null);
+      h.documentDouble.emit('keydown', { key: 'Escape', target: button });
+      assert.equal(h.tool.session.vertices.length, 2, panel + ' keeps the shape');
+      assert.equal(h.tool.active, true, panel + ' keeps Draw on');
+    }
     h.documentDouble.emit('keydown', { key: 'Enter', target: elsewhere });
     await Promise.resolve();
     assert.equal(

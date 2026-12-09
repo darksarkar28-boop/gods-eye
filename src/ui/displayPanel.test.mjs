@@ -486,6 +486,33 @@ test('DISPLAY no longer holds Draw or Import', (t) => {
     assert.equal($(id), null, `${id} moved to TOOLS`);
 });
 
+test('the watch-zone editor saves the selected confidence and news matching mode', async (t) => {
+  const { store, $ } = fixture(t, UtilitiesTools);
+  let saved;
+  store.connect({ saveWatchZone: (zone) => { saved = zone; } });
+  store.publishDraw({ marks: [], watchZones: { editingMarkId: 'area-1' } });
+  await nextTick();
+  const editor = $('watch-zone-editor');
+  const [kind, confidence] = editor.querySelectorAll('select');
+  confidence.value = 'high';
+  confidence.dispatchEvent(new Event('change', { bubbles: true }));
+  await nextTick();
+  editor.querySelector('.watch-zone-actions button').click();
+  kind.value = 'news';
+  kind.dispatchEvent(new Event('change', { bubbles: true }));
+  await nextTick();
+  const all = editor.querySelector('input[type="checkbox"]');
+  all.checked = true;
+  all.dispatchEvent(new Event('change', { bubbles: true }));
+  await nextTick();
+  editor.querySelector('.watch-zone-actions button').click();
+  editor.querySelector('.watch-zone-btn.primary').click();
+  assert.equal(saved.markId, 'area-1');
+  assert.deepEqual(saved.rules.map((rule) => rule.kind), ['fire', 'news']);
+  assert.equal(saved.rules[0].minConfidence, 'high');
+  assert.equal(saved.rules[1].matchAll, true);
+});
+
 test('the Draw controls render what the draw tool publishes', async (t) => {
   const { store, $ } = fixture(t, UtilitiesTools);
   const toggle = $('draw-toggle');

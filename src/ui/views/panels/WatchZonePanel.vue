@@ -4,6 +4,8 @@ import { computed, ref, watch } from 'vue';
 import { t } from '../../../i18n/index.js';
 import { DRAW_COLOR_CSS } from '../../../annotations/drawMarks.js';
 import UiButton from '../../kit/UiButton.vue';
+import UiCheckbox from '../../kit/UiCheckbox.vue';
+import UiSelect from '../../kit/UiSelect.js';
 import UiCloseButton from '../../kit/UiCloseButton.vue';
 import UiIcon from '../../kit/UiIcon.vue';
 import { useDisplayStore } from '../../stores/display.js';
@@ -142,21 +144,21 @@ function formatTime(ms) {
       </label>
       <label class="watch-zone-field">
         <span>{{ t('Trigger type') }}</span>
-        <select v-model="ruleKind">
+        <UiSelect v-model="ruleKind">
           <option value="fire">{{ t('Active Fire (FRP threshold)') }}</option>
           <option value="earthquake">{{ t('Earthquake (magnitude)') }}</option>
           <option value="news">{{ t('News (keywords)') }}</option>
-        </select>
+        </UiSelect>
       </label>
 
       <div v-if="ruleKind === 'fire'" class="watch-zone-rule-fields">
         <input type="number" min="0" step="5" v-model="minFrpMw" :placeholder="t('Min FRP (MW)')" />
-        <select v-model="minConfidence">
+        <UiSelect v-model="minConfidence" :aria-label="t('Confidence')">
           <option value="">{{ t('Any confidence') }}</option>
           <option value="low">{{ t('Low+') }}</option>
           <option value="nominal">{{ t('Nominal+') }}</option>
           <option value="high">{{ t('High only') }}</option>
-        </select>
+        </UiSelect>
       </div>
 
       <div v-else-if="ruleKind === 'earthquake'" class="watch-zone-rule-fields">
@@ -166,10 +168,9 @@ function formatTime(ms) {
 
       <div v-else class="watch-zone-rule-fields">
         <input type="text" v-model="newsKeywords" :placeholder="t('Keywords (comma-separated)')" />
-        <label class="watch-zone-check">
-          <input type="checkbox" v-model="newsMatchAll" />
+        <UiCheckbox class="watch-zone-check" v-model="newsMatchAll">
           <span>{{ t('Match all keywords') }}</span>
-        </label>
+        </UiCheckbox>
       </div>
 
       <div class="watch-zone-actions">

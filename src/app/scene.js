@@ -15,8 +15,8 @@ import {
 } from '../renderGovernor.js';
 import { describeError } from './errors.js';
 import { isEmbeddedInline } from './embed.js';
-import { worldClock, worldTimeFor } from '../time/worldClock.js';
-import { followWorldTime } from '../time/viewerClock.js';
+import { worldClock } from '../time/worldClock.js';
+import { followWorldTime, viewerSkyTime } from '../time/viewerClock.js';
 import { t } from '../i18n/index.js';
 import {
   applicationHooksOf,
@@ -171,7 +171,7 @@ export async function createApplicationScene({
   });
   if (offRenderFailure) defer(offRenderFailure);
   defer(
-    followWorldTime(viewer, worldTimeFor('sky'), {
+    followWorldTime(viewer, () => viewerSkyTime(viewer), {
       subscribe: worldClock.subscribe,
       requestRender: () => governorRequestRender('world-time'),
       // A playing world time moves something every frame: draw at the

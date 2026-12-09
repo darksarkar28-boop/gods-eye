@@ -421,6 +421,8 @@ export interface GlobePort {
     setSplit?(x01: number): void;
   };
   readonly sky: {
+    /** Temporarily cast solar shadows on terrain and 3D tiles; release to restore. */
+    beginSunStudy?(): Off;
     get(): SkySettings;
     set(settings: Partial<SkySettings>): void;
   };

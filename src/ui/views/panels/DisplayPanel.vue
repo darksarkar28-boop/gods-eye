@@ -15,6 +15,7 @@ import UiIcon from '../../kit/UiIcon.vue';
 import UiSelect from '../../kit/UiSelect.js';
 import { StyleParameterRows } from '../../styleParameters.js';
 import { canonicalizeDensity } from '../../../data/detectionPolicy.js';
+import SunStudy from './SunStudy.vue';
 import VisualPresets from './VisualPresets.vue';
 
 // The Display panel. VisualSettings presents the HUD, Sonar, Scope,
@@ -256,7 +257,7 @@ const allocationOptions = computed(() => [
   </div>
   <!-- Sky: only where the renderer has a sky to set. -->
   <div v-if="sky" class="pp-toggle-group" id="sky-group">
-    <UiCheckbox v-for="row in skyRows" :key="row.key" class="pp-toggle-btn pp-scope-toggle" :id="`sky-${row.key}-row`" :input-id="`sky-${row.key}-toggle`" trailing :model-value="sky.switches[row.key]" @update:model-value="act('setSkySwitch', row.key, $event)">
+    <UiCheckbox v-for="row in skyRows" :key="row.key" class="pp-toggle-btn pp-scope-toggle" :id="`sky-${row.key}-row`" :input-id="`sky-${row.key}-toggle`" :input-attrs="{ disabled: Boolean(sky.study && row.key === 'lighting') }" trailing :model-value="sky.switches[row.key]" @update:model-value="act('setSkySwitch', row.key, $event)">
       <UiIcon class="pp-icon" :name="row.icon" :size="null" />
       <span class="pp-label">{{ row.label }}</span>
     </UiCheckbox>
@@ -266,6 +267,7 @@ const allocationOptions = computed(() => [
       <span class="pp-slider-value">{{ pct(sky.milkyWay) }}</span>
     </div>
   </div>
+  <SunStudy v-if="sky?.canStudy" :study="sky.study" @toggle="act('toggleSunStudy')" @seek="(date, minute) => act('setSunStudyTime', date, minute)" />
   <div v-if="quality" class="pp-toggle-group" id="quality-group">
     <div class="pp-slider-row visible">
       <span class="pp-slider-mini-label">{{ t('Quality') }}</span>

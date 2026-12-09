@@ -103,6 +103,17 @@ jobs:
           cat preview.log
           exit 1
 
+      - name: Sun and shadow planner against the Cesium globe
+        run: |
+          npx vite --host 127.0.0.1 --port 4174 --strictPort > sun-study.log 2>&1 &
+          server_pid=$!
+          trap 'kill "$server_pid" 2>/dev/null || true' EXIT
+          for attempt in $(seq 1 30); do
+            curl -fsS http://127.0.0.1:4174/ > /dev/null && break
+            sleep 1
+          done
+          node scripts/qa-sun-study.mjs http://127.0.0.1:4174
+
       - name: Street Level gate with Mapillary fixtures
         run: npm run qa:street-level:fixtures -- --strict --url http://localhost:4173
 

@@ -31,6 +31,7 @@ import {
 } from './data/followed.js';
 import { observerSolarElevation } from './data/satellitePass.js';
 import { forward as toMGRS } from 'mgrs';
+import { viewerSkyTime } from './time/viewerClock.js';
 import { worldClock, worldTimeFor } from './time/worldClock.js';
 import {
   ellipsoidalToMslDisplayM,
@@ -66,7 +67,6 @@ import { CURSOR_LINE_BLANK, cursorReadout } from './hudCursor.js';
 
 // The HUD stamps its readouts with the world time; its sun is the sky's.
 const hudTime = worldTimeFor('hud');
-const skyTime = worldTimeFor('sky');
 
 /** Color palettes keyed by shader mode; applied as CSS custom properties. */
 const HUD_COLORS = {
@@ -825,7 +825,7 @@ export class IntelHUD {
    *   horizon).
    */
   _estimateSunElevation(lat, lon) {
-    return observerSolarElevation(lat, lon, skyTime());
+    return observerSolarElevation(lat, lon, viewerSkyTime(this.viewer));
   }
 
   /**

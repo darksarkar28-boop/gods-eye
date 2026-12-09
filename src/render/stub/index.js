@@ -1717,6 +1717,7 @@ export function createStubRenderer(options = {}) {
     });
   }
   const settled = { base: true, tiles: true, terrain: true, imagery: true };
+  let releaseStudy = null;
   let sky = {
     atmosphere: true,
     stars: true,
@@ -1965,7 +1966,7 @@ export function createStubRenderer(options = {}) {
       list: () => imageryLayers.slice(),
     },
     sky: {
-      get: () => ({ ...sky }),
+      get: () => ({ ...sky, lighting: Boolean(releaseStudy) || sky.lighting }),
       set(patch) {
         sky = { ...sky, ...patch };
         requestRender('sky');
@@ -1987,6 +1988,19 @@ export function createStubRenderer(options = {}) {
       };
     },
   };
+  if (capabilities.has('sunStudy')) {
+    globe.sky.beginSunStudy = () => {
+      if (releaseStudy) return releaseStudy;
+      const release = () => {
+        if (releaseStudy !== release) return;
+        releaseStudy = null;
+        requestRender('sky');
+      };
+      releaseStudy = release;
+      requestRender('sky');
+      return release;
+    };
+  }
   if (capabilities.has('weather')) {
     let weather = CLEAR_WEATHER;
     globe.weather = {

@@ -514,6 +514,7 @@
       "src/ui/views/panels/SuggestedLayers.vue",
       "src/ui/views/panels/ViewContext.vue",
       "src/ui/views/panels/ViewWeather.vue",
+      "src/ui/views/panels/SunStudy.vue",
       "src/ui/views/panels/VisualPresets.vue",
       "src/ui/views/panels/VoiceCard.vue",
       "src/ui/views/panels/VoiceControl.vue",
@@ -6130,6 +6131,7 @@
       "src/share/wire.js",
       "src/sharelink.js",
       "src/sky/assets.js",
+      "src/sky/sunStudy.js",
       "src/sky/icrf.js",
       "src/sky/stars.js",
       "src/smartLayers/controller.js",
@@ -6638,6 +6640,7 @@
       "src/cameraGroundGuard.js",
       "src/cameraVerbs.js",
       "src/cctvFocusRequest.js",
+      "src/time/viewerClock.js",
       "src/celestialRing.js",
       "src/cityPois.js",
       "src/cockpitMath.js",
@@ -8614,6 +8617,7 @@
   "transit-standalone": {
     "exports": ["./layers/transit/standalone"],
     "modules": [
+      "src/time/viewerClock.js",
       "src/celestialRing.js",
       "src/cyberSonar.js",
       "src/data/aircraftClass.js",

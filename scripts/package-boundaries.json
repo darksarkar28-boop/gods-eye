@@ -85,6 +85,9 @@
   "application": {
     "exports": ["./application"],
     "modules": [
+      "src/explorer/missions.js",
+      "src/ui/stores/explorer.js",
+      "src/ui/views/panels/ExplorerMissions.vue",
       "src/ui/privacy/ExternalMediaNotice.vue",
       "src/privacy/externalMedia.js",
       "src/ui/views/panels/StreetLevelConsentNotice.vue",
@@ -4953,6 +4956,9 @@
       "./voice/actions"
     ],
     "modules": [
+      "src/explorer/missions.js",
+      "src/ui/stores/explorer.js",
+      "src/ui/views/panels/ExplorerMissions.vue",
       "src/ui/privacy/ExternalMediaNotice.vue",
       "src/privacy/externalMedia.js",
       "scripts/qa-street-level.mjs",

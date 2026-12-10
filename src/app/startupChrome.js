@@ -1,4 +1,6 @@
 import { initFirstRunExperience } from '../firstRunExperience.js';
+import { useExplorerStore } from '../ui/stores/explorer.js';
+import { applicationPinia } from '../ui/vueRuntime.js';
 
 /**
  * Reveal welcome controls only after restoration and the loading transition.
@@ -19,6 +21,28 @@ export function startApplicationChrome({
   let opening = null;
   let revealTimer;
   let resolveDelay;
+  const explorer = useExplorerStore(applicationPinia());
+  const detachExplorer = explorer.connectFly((destination) => {
+    if (
+      !styleManager?.viewer ||
+      !styleManager.runImmediateLocationNavigation ||
+      !styleManager.applyCameraState
+    )
+      return false;
+    return (
+      styleManager.runImmediateLocationNavigation(() =>
+        styleManager.applyCameraState(
+          {
+            lon: destination.lon,
+            lat: destination.lat,
+            alt: destination.height,
+            pitch: -90,
+          },
+          2,
+        ),
+      ) !== false
+    );
+  });
   const minimumDelay = new Promise((resolve) => {
     resolveDelay = resolve;
   });
@@ -103,6 +127,7 @@ export function startApplicationChrome({
   );
   return async () => {
     disposed = true;
+    detachExplorer();
     opening?.cancel();
     clearTimeout(delayTimer);
     clearTimeout(revealTimer);

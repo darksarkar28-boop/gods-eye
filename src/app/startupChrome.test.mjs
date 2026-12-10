@@ -1,6 +1,8 @@
 import test, { mock } from 'node:test';
 import assert from 'node:assert/strict';
 import { startApplicationChrome } from './startupChrome.js';
+import { useExplorerStore } from '../ui/stores/explorer.js';
+import { applicationPinia } from '../ui/vueRuntime.js';
 
 test.afterEach(() => mock.restoreAll());
 
@@ -72,6 +74,29 @@ function fixture({
 async function flush() {
   for (let i = 0; i < 12; i++) await Promise.resolve();
 }
+
+test('explorer flights use the navigation authority and respect a refusal', async () => {
+  const f = fixture();
+  const flights = [];
+  f.styleManager.applyCameraState = (...args) => {
+    flights.push(args);
+    return {};
+  };
+  f.styleManager.runImmediateLocationNavigation = (fly) => fly();
+  const explorer = useExplorerStore(applicationPinia());
+  explorer.select('fuji');
+  explorer.answer(explorer.mission.answer);
+  assert.equal(explorer.showOnGlobe(), true);
+  assert.deepEqual(flights[0], [
+    { lon: 138.7274, lat: 35.3606, alt: 60000, pitch: -90 },
+    2,
+  ]);
+  f.styleManager.runImmediateLocationNavigation = () => false;
+  assert.equal(explorer.showOnGlobe(), false);
+  assert.equal(flights.length, 1);
+  await f.stop();
+  assert.equal(explorer.showOnGlobe(), false);
+});
 
 test('welcome waits for restoration, minimum delay, and the cover transition', async () => {
   const f = fixture();

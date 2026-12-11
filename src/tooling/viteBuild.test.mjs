@@ -288,10 +288,96 @@ test('only embed-mode documents may be framed, and only by the allowed ancestors
   });
   // Unset, no page may frame even embed-mode documents.
   for (const ancestors of ['', '   ']) {
-    const plugin = embedFramingPlugin({ ancestors });
-    assert.equal(plugin.name, 'embed-framing');
-    assert.equal(plugin.configureServer, undefined);
-    assert.equal(plugin.configurePreviewServer, undefined);
+    let install;
+    embedFramingPlugin({ ancestors, keys: '' }).configureServer({
+      middlewares: { use: (handler) => (install = handler) },
+    });
+    const denied = response();
+    install({ url: '/?embed=1' }, denied, () => {});
+    denied.setHeader('X-Frame-Options', 'DENY');
+    assert.equal(denied.headers.get('x-frame-options'), 'DENY');
+  }
+});
+
+test('SDK keys set independent framing policies and refuse an unavailable key', async () => {
+  const { embedFramingPlugin } = await import('../../build/embed-framing.js');
+  const plugin = embedFramingPlugin({
+    ancestors: '*',
+    keys: JSON.stringify({
+      atlas: ['https://travel.example', 'http://127.0.0.1:5173'],
+      local: ['https://news.example:8443'],
+    }),
+  });
+  for (const install of [
+    plugin.configureServer,
+    plugin.configurePreviewServer,
+  ]) {
+    let middleware;
+    install({ middlewares: { use: (handler) => (middleware = handler) } });
+    const request = (url) => {
+      const headers = new Map();
+      const res = {
+        statusCode: 200,
+        setHeader(name, value) {
+          headers.set(name.toLowerCase(), value);
+        },
+        end() {},
+      };
+      middleware({ url }, res, () => {
+        for (const [name, value] of Object.entries(
+          createBrowserViteConfig().server.headers,
+        ))
+          res.setHeader(name, value);
+        res.setHeader('Cache-Control', 'public, max-age=30');
+      });
+      return { status: res.statusCode, headers };
+    };
+    const atlas = request('/?embed=1&embedKey=atlas');
+    assert.equal(atlas.status, 200);
+    assert.equal(
+      atlas.headers.get('content-security-policy'),
+      BROWSER_CSP.replace(
+        "frame-ancestors 'none'",
+        'frame-ancestors https://travel.example http://127.0.0.1:5173',
+      ),
+    );
+    assert.equal(atlas.headers.get('cache-control'), 'private, no-store');
+    assert.equal(atlas.headers.get('referrer-policy'), 'strict-origin');
+    assert.equal(atlas.headers.has('x-frame-options'), false);
+    assert.match(
+      request('/index.html?embed=1&embedKey=local').headers.get(
+        'content-security-policy',
+      ),
+      /frame-ancestors https:\/\/news\.example:8443$/,
+    );
+    for (const query of [
+      'embedKey=unknown',
+      'embedKey=',
+      'embedKey=atlas&embedKey=local',
+      'embedKey=__proto__',
+    ]) {
+      const refused = request('/?embed=1&' + query);
+      assert.equal(refused.status, 403);
+      assert.equal(refused.headers.get('x-frame-options'), 'DENY');
+    }
+    assert.equal(request('/other.html?embed=1&embedKey=atlas').status, 403);
+    assert.equal(
+      request('/?embedKey=atlas').headers.get('x-frame-options'),
+      'DENY',
+    );
+    assert.equal(request('/?embed=1').headers.has('x-frame-options'), false);
+  }
+  for (const keys of [
+    '[',
+    '[]',
+    '{"bad key":["https://news.example"]}',
+    '{"atlas":[]}',
+    '{"atlas":["*"]}',
+    '{"atlas":["http://news.example"]}',
+    '{"atlas":["https://*.news.example"]}',
+    '{"atlas":["https://news.example/path"]}',
+  ]) {
+    assert.throws(() => embedFramingPlugin({ keys }), /GEV_EMBED_KEYS/);
   }
 });
 

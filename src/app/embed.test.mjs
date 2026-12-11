@@ -261,6 +261,57 @@ test('an embedded page takes views only from its parent and answers it', async (
   remove();
 });
 
+test('a keyed SDK embed applies the camera without running layer or style actions', async () => {
+  const messages = [];
+  const parent = {
+    postMessage: (data, origin) => messages.push([data, origin]),
+  };
+  const windowRef = new EventTarget();
+  windowRef.parent = parent;
+  windowRef.document = { body: { classList: new Set() } };
+  const { calls, run } = recorder();
+  const remove = installViews({
+    shell: { initialRestorePromise: Promise.resolve() },
+    viewer: fakeViewer(),
+    dataManager: fakeLayers(new Set(['earthquakes'])),
+    run,
+    location: { search: '?embed=1&embedKey=atlas', hash: '' },
+    windowRef,
+  });
+  const event = new Event('message');
+  Object.assign(event, {
+    origin: 'https://travel.example',
+    source: parent,
+    data: {
+      type: 'gev:view',
+      id: 'sdk-1',
+      view: {
+        camera: { lat: 47.6, lon: -122.3 },
+        layers: ['air-quality'],
+        style: 'noir',
+        annotations: [{ type: 'pin', target: 'Seattle' }],
+        street_level: { provider: 'mapillary' },
+      },
+    },
+  });
+  windowRef.dispatchEvent(event);
+  await remove.whenIdle();
+  remove();
+  assert.deepEqual(calls, []);
+  assert.deepEqual(messages, [
+    [{ type: 'gev:ready' }, '*'],
+    [
+      {
+        type: 'gev:view-applied',
+        id: 'sdk-1',
+        ok: true,
+        steps: [{ step: 'camera', ok: true }],
+      },
+      'https://travel.example',
+    ],
+  ]);
+});
+
 test('an inline panel opens a billed photo only for a view whose result is fresh', async () => {
   const windowRef = new EventTarget();
   windowRef.parent = windowRef;

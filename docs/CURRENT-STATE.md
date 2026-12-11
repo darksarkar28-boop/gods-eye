@@ -1816,9 +1816,13 @@ Gods Eye inside clients that display MCP Apps, and as a link everywhere.
 The panel runs the app's panel build (`npm run build:panel`, served at
 `/panel/`) and loads it, with its data, through the MCP server, so it works
 in Claude Desktop and in the Codex and ChatGPT desktop apps with a local
-server and no HTTPS. `?embed=1` shows the app as the globe alone and takes
-new views from the page that frames it; framing is off unless
-`GEV_EMBED_FRAME_ANCESTORS` allows the framing page. MCP leads with the tools that find
+server and no HTTPS. Legacy `?embed=1` shows the app as the globe alone and
+takes new views from the page that frames it when `GEV_EMBED_FRAME_ANCESTORS`
+allows that page. The embed SDK frames the globe with a public key registered
+in `GEV_EMBED_KEYS`. The server sends an origin allowlist for that key, and the
+frame accepts camera updates from its parent. The JavaScript, React, and Vue
+setup lives in the [SDK README](../packages/embed/README.md).
+MCP leads with the tools that find
 what to show. See [tools and the MCP server](TOOLS.md).
 
 Stdio processes from one install share the panel key in
@@ -7583,7 +7587,7 @@ and a plain link runs it once restored (one shot: the rewritten hash drops
   for a tool result issued in the last 5 minutes, open the photo:
   `show_in_gods_eye_view` stamps a street-level result `issued_at`, every
   `gev:view` the panel posts carries `fresh`, and the inline app applies a
-  view without it with `autoOpen: false` (a framing page's posted views still
+  view without it with `autoOpen: false` (views posted into a legacy embed still
   open). `?embed=1` on a published link only arms, without the panel nudge or
   toast.
 - **Who owns the camera.** A link's photo step is skipped when a newer link

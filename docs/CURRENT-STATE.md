@@ -1022,21 +1022,32 @@ The code is a temporary invitation. The final disconnect deletes the room.
 
 The standalone dev and preview servers mount `/api/rooms` on the app's
 WebSocket origin. The client opens a socket only on Start or Join. For a
-hosted deployment, attach `attachLiveRooms` from
-`server/standalone/liveRooms.js` to the Node HTTP server with its
-`allowedHosts` list. Serve the site over HTTPS, preserve Host and Origin,
-forward WebSocket upgrades and route participants to the same process.
+hosted deployment, build the frontend with the full install. Keep the
+room service and its imported source files on the Node host. A runtime
+install with `npm ci --omit=dev` includes `ws`. Attach `attachLiveRooms` from
+`server/standalone/liveRooms.js` to the HTTP server, configure `allowedHosts`
+and call the returned stop function before shutting down the server.
+Serve the site over HTTPS, preserve Host and Origin and forward WebSocket
+upgrades to one room process. Per-browser affinity alone cannot join two
+participants assigned to different workers. Restarting the service ends
+all sessions and invalidates every code.
 Static assets alone cannot host rooms. State lives in memory, with limits
 of 120 active drawings and 120 pins per room, 4,096 keys including removed
 objects and layers, 64 rooms and 500 sockets per process. The local board's
 120-mark limit includes private marks. Room codes are random 128-bit values
 sent inside the connection. The server validates every write, orders changes
 and sends a snapshot to new members. Each object has an independent revision.
-The latest server-ordered edit to one object wins. Deletion revisions prevent
-old updates from reviving removed objects.
+The latest server-ordered edit to an active object wins. Removing a drawing
+or pin permanently retires its room key. A delayed edit receives the original
+deletion and cannot restore it. Explicit Undo creates a new key owned by the
+person restoring the item, even if the original was drawn by someone else.
+Each restored object therefore uses a new slot in the 4,096-key budget.
 
-Run `npm run build` then `node scripts/qa-live-rooms.mjs` for the two-browser
-check with offline imagery. The script starts and stops its own preview.
+Run `npm run build` then `node scripts/qa-live-rooms.mjs --check-latency` for
+the two-browser check with offline imagery. The script starts and stops its
+own preview. The flag checks every measured pointer, drawing rename and layer
+update against the local target of less than 150 ms. Without the flag the
+same interaction checks run and report timings without a performance gate.
 The socket capacity, isolation and concurrency tests run in `npm test`.
 
 ## The Visual panel

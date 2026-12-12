@@ -23,7 +23,6 @@ import { showPassImagery } from '../ui/imageryHere.js';
 import { useStoriesStore } from '../ui/stores/stories.js';
 import { SceneDirector } from '../scenes/director.js';
 import { initAnnotations } from '../annotations/index.js';
-import { installLiveRooms } from '../rooms/session.js';
 import { initDrawTool } from '../annotations/drawTool.js';
 import {
   claimPointer,
@@ -35,6 +34,7 @@ import { useDisplayStore } from '../ui/stores/display.js';
 import { applicationPinia } from '../ui/vueRuntime.js';
 import { viewBounds as viewBoundsOf } from '../voice/viewBounds.js';
 import { installWorkflows, viewOf } from './workflows.js';
+import { installLiveRooms } from '../rooms/session.js';
 import { createContextCardOpener } from '../ui/stores/entityCard.js';
 import { initImageryBoxTool } from '../ui/imageryBoxTool.js';
 import { createRecentImageryPanel } from '../ui/recentImagery.js';

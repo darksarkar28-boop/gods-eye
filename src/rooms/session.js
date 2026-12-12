@@ -123,6 +123,13 @@ export function installLiveRooms({
               board.receive(record.key, record.value);
         } else if (type === 'change') {
           if (!mergeRecord(records, message)) return;
+          // A deletion closes the key, including any optimistic edits in
+          // flight. An intentional Undo is a separate object with a new key.
+          if (value === null) {
+            pending.delete(key);
+            board.receive(key, null);
+            return;
+          }
           // An edit appears locally as soon as it is made. Until its echo
           // arrives, the server is still delivering earlier edits to this key.
           if (message.by === store.member) {

@@ -1726,6 +1726,56 @@ test('recaption keeps borrowed geometry rather than its new anchor', async (t) =
   engine.clear();
 });
 
+for (const live of [false, true]) {
+  test(
+    'manual geometry bypasses name resolution in ' +
+      (live ? 'live' : 'local') +
+      ' Draw',
+    async (t) => {
+      const resolveTarget = t.mock.fn(async () => null);
+      const engine = createAnnotationEngine({
+        viewer: {},
+        renderer: { ...fakeRenderer().renderer, destroy() {} },
+        resolveTarget,
+      });
+      t.after(() => engine.destroy());
+      installAnimationFrameStubs(t);
+      engine.setLiveDrawing(live);
+      const { drawn } = await engine.annotate([
+        {
+          type: 'route',
+          manual: true,
+          label: 'Path',
+          path: [
+            [0, 0],
+            [0, 0.01],
+          ],
+          // A named route would resolve these instead of the drawn path.
+          points: [{ target: 'A' }, { target: 'B' }],
+        },
+        { type: 'pin', manual: true, longitude: 2, latitude: 3 },
+        { type: 'area', manual: true, ring: FP.ring },
+      ]);
+      assert.equal(resolveTarget.mock.callCount(), 0);
+      assert.equal(drawn, 3);
+      const [line, point, area] = engine.list();
+      assert.equal(line.mode, 'manual');
+      assert.ok(line.distanceM > 1100 && line.distanceM < 1120);
+      assert.equal(line.durationS, null);
+      assert.match(line.label, /^Path — [\d.]+[ \u00a0\u202f]km$/);
+      assert.equal(Boolean(line.liveDrawing), live);
+      assert.deepEqual([point.anchor.lon, point.anchor.lat], [2, 3]);
+      assert.deepEqual(area.ring, FP.ring);
+      await engine.annotate([{ type: 'pin', target: 'Named place' }]);
+      assert.equal(
+        resolveTarget.mock.callCount(),
+        1,
+        'named pins still use the resolver',
+      );
+    },
+  );
+}
+
 // Draw's list works one hand-drawn mark at a time: hide, rename, recolour,
 // frame and remove it, and hear about every change to the board.
 test('hand-drawn marks: one mark can be hidden, renamed, recoloured, framed and removed', async (t) => {

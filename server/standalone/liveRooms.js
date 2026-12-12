@@ -47,7 +47,12 @@ function broadcast(room, message, except) {
 function write(room, socket, { key, value }) {
   const safe = roomValue(key, value);
   if (safe === undefined) return socket.close(4000);
-  const old = room.records.get(key)?.value;
+  const previous = room.records.get(key);
+  const old = previous?.value;
+  // Removed object keys are final. A sender may still be editing a stale
+  // replica. Return the existing deletion without advancing the revision,
+  // consuming capacity or rebroadcasting the rejected write.
+  if (old === null) return send(socket, JSON.stringify(previous));
   if (!key.startsWith('layer:')) {
     const count = key.startsWith('draw:') ? 'drawings' : 'pins';
     const added = Number(safe !== null) - Number(old != null);
@@ -57,7 +62,7 @@ function write(room, socket, { key, value }) {
     )
       return socket.close(4000);
     // Draw geometry and pin identity are immutable. Members can still edit
-    // a mark's style and visibility, remove it or undo a removal.
+    // a mark's style and visibility or remove it. Undo creates a new key.
     if (
       old &&
       safe &&

@@ -81,6 +81,7 @@ function collection({
 }) {
   const local = new Map();
   let sequence = 0;
+  const freshKey = () => kind + ':' + member + '.' + ++sequence;
   let previous = new Map();
   let muted = false;
   function scan() {
@@ -90,9 +91,12 @@ function collection({
       if (excluded.has(id)) continue;
       const value = encode(item);
       if (!value) continue;
-      if (!local.has(id))
-        local.set(id, item.roomKey ?? kind + ':' + member + '.' + ++sequence);
-      const key = local.get(id);
+      // Only the first installation can adopt a peer's key. Undo and
+      // re-pinning reuse local IDs, but must never reuse a removed room key.
+      let key = local.get(id);
+      if (!key) key = item.roomKey ?? freshKey();
+      else if (!previous.has(key)) key = freshKey();
+      local.set(id, key);
       const signature = JSON.stringify(value);
       current.set(key, { id, signature });
       if (

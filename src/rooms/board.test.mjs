@@ -37,7 +37,7 @@ const area = {
 const place = placePin(placeIdentity({ lat: 1, lon: 2 }), 'Hill');
 const wait = () => new Promise((resolve) => setImmediate(resolve));
 
-function fixture(t) {
+function fixture(t, member = 7) {
   const sent = [];
   const failures = [];
   const pinned = usePinnedStore(createPinia());
@@ -84,7 +84,7 @@ function fixture(t) {
     stop,
     start() {
       board = connectBoard({
-        member: 7,
+        member,
         annotations,
         pinned,
         manager,
@@ -152,6 +152,44 @@ test('draw, rename, hide, clear and undo in either direction, without echoes', a
   assert.deepEqual(a.sent, []);
   a.stop();
   assert.equal(a.annotations.count(), 1);
+});
+
+test('Undo gives restored peer items new keys even before the delete echo', async (t) => {
+  const a = fixture(t, 1);
+  const b = fixture(t, 2);
+  a.start();
+  b.start();
+  await a.annotations.annotate([route]);
+  a.pinned.pin(place);
+  const originals = a.sent.splice(0);
+  originals.forEach(b.receive);
+  await wait();
+  b.annotations.clear();
+  b.pinned.clearAll();
+  const deleted = b.sent.splice(0);
+  assert.deepEqual(
+    deleted.map((x) => x.key),
+    originals.map((x) => x.key),
+  );
+  b.annotations.undoClear();
+  b.pinned.undo();
+  const restored = b.sent.splice(0);
+  assert.deepEqual(
+    restored.map((x) => x.key),
+    ['draw:2.1', 'pin:2.1'],
+  );
+  deleted.forEach(b.receive);
+  assert.equal(b.annotations.count(), 1);
+  assert.equal(b.pinned.pins.length, 1);
+  [...deleted, ...restored].forEach(a.receive);
+  await wait();
+  assert.equal(a.annotations.count(), 1);
+  assert.equal(a.pinned.pins.length, 1);
+  b.annotations.restyle(b.annotations.list()[0].id, { name: 'Recovered' });
+  assert.equal(b.sent[0].key, restored[0].key);
+  a.receive(b.sent[0]);
+  assert.equal(a.annotations.list()[0].name, 'Recovered');
+  assert.deepEqual(a.sent, []);
 });
 
 test('late or superseded async geometry never redraws after deletion or exit', async (t) => {

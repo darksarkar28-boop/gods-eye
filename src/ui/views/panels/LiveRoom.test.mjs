@@ -3,11 +3,12 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createPinia } from 'pinia';
 import { createApp, nextTick } from 'vue';
+import { createAnnotationEngine } from '../../../annotations/annotationEngine.js';
 import { installLiveRooms } from '../../../rooms/session.js';
 import { useLiveRoomStore } from '../../stores/liveRoom.js';
 import LiveRoom from './LiveRoom.vue';
 
-function setup(t) {
+function setup(t, annotations) {
   document.body.replaceChildren();
   const pinia = createPinia();
   const sockets = [];
@@ -21,7 +22,7 @@ function setup(t) {
       isEnabled: (id) => id === 'earthquakes',
       subscribe: () => () => {},
     },
-    annotations: {
+    annotations: annotations ?? {
       list: () => [],
       undoIds: () => [],
       setLiveDrawing() {},
@@ -96,6 +97,34 @@ test('room panel creates explicitly, displays presence and removes stale pointer
   assert.equal(ws.readyState, 3);
   assert.equal(find('#live-room-code').value, '');
   assert.deepEqual(actions.slice(1), [true, false]);
+});
+
+test('a remote delete wins over pending local edits and replayed changes', async (t) => {
+  const engine = createAnnotationEngine({
+    viewer: {},
+    renderer: { add() {}, update() {}, remove() {}, sync() {}, destroy() {} },
+  });
+  const { sockets, actions, room } = setup(t, engine);
+  t.after(() => engine.destroy());
+  find('#room-create').click();
+  const ws = sockets[0];
+  ws.onopen();
+  ws.receive(welcome);
+  await engine.annotate([{ type: 'pin', manual: true, longitude: 2, latitude: 3 }]);
+  const { key, value } = actions.at(-1);
+  assert.equal(key, 'draw:1.1');
+  ws.receive({ type: 'change', key, value, rev: 1, by: 1 });
+  const id = engine.list()[0].id;
+  engine.restyle(id, { name: 'Local' });
+  engine.setHidden(id, true);
+  const before = actions.length;
+  const deletion = { type: 'change', key, value: null, rev: 2, by: 2 };
+  ws.receive(deletion);
+  ws.receive(deletion);
+  ws.receive({ type: 'change', key, value, rev: 1, by: 1 });
+  assert.equal(engine.count(), 0);
+  assert.equal(actions.length, before, 'no echo of remote deletion');
+  assert.equal(room.member, 1);
 });
 
 test('join validates a code, reports a full room and ignores a cancelled handshake', async (t) => {

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * npm run build && node scripts/qa-live-rooms.mjs
+ * npm run build && node scripts/qa-live-rooms.mjs --check-latency
  * Two isolated browser contexts, the production globe, and its real socket
  * service. No provider credentials or external imagery are required.
  */
@@ -213,6 +213,41 @@ try {
     );
   }
   console.log('Drawing rename to second globe SVG in ms', latency);
+  // Clear and immediately undo a peer's drawing. The UI reuses its local
+  // ID, but the server must see a new drawing owned by the restoring peer.
+  const retired = await b.evaluate(() => {
+    const engine = window.__gevAnnotations;
+    const key = engine.list().find((m) => m.type === 'route').roomKey;
+    engine.clear();
+    if (!engine.undoClear()) throw new Error('Could not undo the shared clear');
+    return key;
+  });
+  assert.match(retired, /^draw:1\./);
+  await a.waitForFunction(
+    () => {
+      const marks = window.__gevAnnotations.list();
+      return (
+        marks.length === 1 &&
+        marks[0].roomKey?.startsWith('draw:2.') &&
+        marks[0].name === 'Trail 9'
+      );
+    },
+    { timeout: 15000 },
+  );
+  await a.evaluate(() => {
+    const engine = window.__gevAnnotations;
+    engine.restyle(engine.list()[0].id, { name: 'After undo' });
+  });
+  await b.waitForFunction(
+    () => {
+      const marks = window.__gevAnnotations.list();
+      return marks.length === 1 && marks[0].name === 'After undo';
+    },
+    { timeout: 15000 },
+  );
+  console.log(
+    'Undo restored one shared drawing under a fresh key and edits still synced',
+  );
   await b.evaluate(() => {
     const off = window.__godsEyeView.dataManager.subscribe((event) => {
       if (
@@ -250,6 +285,21 @@ try {
   await a.$eval('#room-leave', (el) => el.click());
   assert.deepEqual(errors, []);
   console.log('Leave restored the layer and removed shared drawings');
+  const samples = [pointerMs, ...latency, layerMs];
+  assert.ok(samples.every((ms) => Number.isFinite(ms) && ms >= 0));
+  if (process.argv.includes('--check-latency')) {
+    const worst = Math.max(...samples);
+    assert.ok(
+      worst < 150,
+      'Local room updates must stay below 150 ms, observed ' + worst + ' ms',
+    );
+    console.log(
+      'All',
+      samples.length,
+      'local updates below 150 ms. Maximum in ms',
+      worst,
+    );
+  }
 } catch (error) {
   for (const page of (await browser?.pages()) ?? []) {
     console.log(

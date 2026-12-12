@@ -168,6 +168,46 @@ test('concurrent edits converge per key even after replay and deletion', async (
   assert.ok(!c.records.some((r) => r.key === first.key));
 });
 
+test('a delayed edit cannot revive a deleted drawing or pin for any viewer', async (t) => {
+  const { start } = await setup(t);
+  const a = await start();
+  const b = await start(a.code);
+  for (const [key, original, delayed] of [
+    ['draw:1.1', mark, { ...mark, name: 'Late rename' }],
+    ['pin:1.2', card, card],
+  ]) {
+    a.set(key, original);
+    const created = await a.receive('change');
+    assert.deepEqual(await b.receive('change'), created);
+    a.set(key, null);
+    const removed = await a.receive('change');
+    assert.equal(removed.value, null);
+    assert.deepEqual(await b.receive('change'), removed);
+    // B's edit was based on the old value. Only B needs the correction.
+    b.set(key, delayed);
+    assert.deepEqual(await b.receive('change'), removed);
+    b.set(key, null);
+    assert.deepEqual(await b.receive('change'), removed);
+    const late = await start(a.code);
+    assert.ok(!late.records.some((row) => row.key === key));
+    assert.ok(!a.queue.some((row) => row.type === 'change'));
+    // An explicit Undo creates a new object owned by the restoring member.
+    const fresh = key.replace(':1.', ':2.');
+    b.set(fresh, original);
+    const restored = await a.receive('change');
+    assert.equal(restored.key, fresh);
+    assert.equal(restored.rev, removed.rev + 1);
+    assert.deepEqual(await b.receive('change'), restored);
+    assert.deepEqual(await late.receive('change'), restored);
+    const replica = new Map();
+    assert.ok(mergeRecord(replica, removed));
+    assert.ok(!mergeRecord(replica, created));
+    assert.ok(mergeRecord(replica, restored));
+    assert.equal(replica.get(key).value, null);
+    assert.deepEqual(replica.get(fresh).value, original);
+  }
+});
+
 test('room capacity is 50, participant 51 can join after an exit', async (t) => {
   const { start, peer } = await setup(t);
   const a = await start();

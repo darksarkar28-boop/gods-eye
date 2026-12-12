@@ -273,6 +273,14 @@ export function createHybridAnnotationRenderer(
     if (failure) throw failure;
   }
 
+  // A route's world proxy is always label-less. Only the screen proxy
+  // owns the caption, and it inherits the current label from the engine.
+  function renameRoute(anno) {
+    const proxy = routed.get(anno.id)?.screenProxy;
+    if (!proxy || anno.type !== 'route' || !anno.label) return false;
+    return screen.rename(proxy);
+  }
+
   function sync(annotations) {
     world.sync(annotations);
     screen.sync(annotations);
@@ -284,7 +292,7 @@ export function createHybridAnnotationRenderer(
     routed.clear();
   }
 
-  return { add, update, remove, sync, destroy };
+  return { add, update, renameRoute, remove, sync, destroy };
 }
 
 /**

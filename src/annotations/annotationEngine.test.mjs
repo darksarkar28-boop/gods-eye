@@ -2589,3 +2589,41 @@ test('an arrow takes its ends from points when target and toTarget are absent', 
   assert.deepEqual(missing.results[0].failedTargets, ['Nowhere']);
   engine.clear();
 });
+
+test('only caption edits on live routes avoid rebuilding geometry', async (t) => {
+  const { calls, renderer } = fakeRenderer();
+  const renameRoute = t.mock.fn(() => true);
+  const engine = createAnnotationEngine({
+    viewer: {},
+    renderer: { ...renderer, renameRoute, destroy() {} },
+  });
+  t.after(() => engine.destroy());
+  installAnimationFrameStubs(t);
+  engine.setLiveDrawing(true);
+  const spec = {
+    type: 'route',
+    manual: true,
+    path: [
+      [0, 0],
+      [0, 0.01],
+    ],
+  };
+  await engine.annotate([spec]);
+  const [line] = engine.list();
+  let changes = 0;
+  engine.onChange(() => changes++);
+  const original = { ...calls };
+  assert.ok(engine.restyle(line.id, { name: 'New', color: line.color }));
+  assert.equal(renameRoute.mock.callCount(), 1);
+  assert.equal(changes, 1);
+  assert.match(engine.list()[0].label, /^New — /);
+  assert.deepEqual(calls, original);
+  assert.ok(engine.restyle(line.id, { name: 'Again', color: 'green' }));
+  assert.equal(renameRoute.mock.callCount(), 1);
+  assert.equal(calls.remove, original.remove + 1);
+  renameRoute.mock.mockImplementation(() => false);
+  assert.ok(engine.restyle(line.id, { name: '' }));
+  assert.equal(renameRoute.mock.callCount(), 2);
+  assert.equal(calls.remove, original.remove + 2);
+  assert.equal(changes, 3);
+});

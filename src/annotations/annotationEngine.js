@@ -1938,6 +1938,7 @@ export function createAnnotationEngine({
   function restyle(id, { name, color } = {}) {
     const anno = annotations.get(id);
     if (!anno?.manual) return false;
+    const oldColor = anno.color;
     if (name !== undefined) {
       anno.name = cleanLabel(name) || null;
       anno.label =
@@ -1948,9 +1949,19 @@ export function createAnnotationEngine({
             : anno.name;
     }
     if (color !== undefined && COLORS.has(color)) anno.color = color;
-    renderer.remove(anno);
     try {
-      renderer.add(anno);
+      // A shared route's caption can change many times while its draped
+      // geometry stays identical. Avoid rebuilding it on every keystroke.
+      const renamed =
+        anno.liveDrawing &&
+        anno.type === 'route' &&
+        name !== undefined &&
+        anno.color === oldColor &&
+        renderer.renameRoute?.(anno);
+      if (!renamed) {
+        renderer.remove(anno);
+        renderer.add(anno);
+      }
     } catch (error) {
       rollbackRendererState(anno);
       annotations.delete(id);

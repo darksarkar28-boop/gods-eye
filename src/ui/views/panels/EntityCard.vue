@@ -2,7 +2,7 @@
 import { STREET_LEVEL_LAYER } from '../../streetLevelEvents.js';
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { storeToRefs } from 'pinia';
-import { greatCircleKm } from '../../../geoDistance.js';
+import { greatCircleKm, isGeoPoint } from '../../../geoDistance.js';
 import { formatCockpitCoordinatePair } from '../../cockpitPresentation.js';
 import { prefersReducedMotion } from '../../../reducedMotion.js';
 import { formatDate, formatNumber, msg, t, translateKnown } from '../../../i18n/index.js';
@@ -17,6 +17,7 @@ import AirportLink from './AirportLink.vue';
 import LocalConditions from './LocalConditions.vue';
 import { contextNeedle, contextSearchText, matchesContextSearch } from '../../contextSearch.js';
 import { useStreetLevelStore } from '../../stores/streetLevel.js';
+import { useDisplayStore } from '../../stores/display.js';
 import { useCctvStore } from '../../stores/cctv.js';
 import { useDockedStore } from '../../stores/docked.js';
 import SpotConditions from './SpotConditions.vue';
@@ -67,6 +68,7 @@ const props = defineProps({
   embeddedClose: { type: Function, default: null },
 });
 const store = useEntityCardStore();
+const display = useDisplayStore();
 
 function closeCard() {
   if (props.embeddedClose) props.embeddedClose();
@@ -760,6 +762,9 @@ watch(
                 <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z" /></svg>
               </UiButton>
             </div>
+            <UiButton v-if="display.wildfire && card.layerId === 'local-firms' && !locationWithheld && isGeoPoint(card)" class="entity-card__action entity-card__action--wildfire" data-fire-preview @click="display.act('previewFire', { lat: card.lat, lon: card.lon })">
+              {{ t('Preview fire and smoke') }}
+            </UiButton>
             <UiButton v-if="imageryHereLabel" class="entity-card__action entity-card__action--imagery" data-imagery-here @click="openImageryHere">
               <UiIcon name="satellite_alt" :size="null" />{{ imageryHereLabel }}
             </UiButton>

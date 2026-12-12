@@ -23,6 +23,11 @@ import { showPassImagery } from '../ui/imageryHere.js';
 import { useStoriesStore } from '../ui/stores/stories.js';
 import { SceneDirector } from '../scenes/director.js';
 import { initAnnotations } from '../annotations/index.js';
+import { inputFor } from '../input/dispatcher.js';
+import { createWildfireTool } from '../wildfire/controller.js';
+import { createSpreadDrawing } from '../wildfire/rendering.js';
+import { flyToFootprint } from '../ui/flyToDataSource.js';
+import { prefersReducedMotion } from '../reducedMotion.js';
 import { initDrawTool } from '../annotations/drawTool.js';
 import {
   claimPointer,
@@ -275,6 +280,43 @@ export function createApplicationTools({
     const token = displayStore.connect(actions);
     return () => displayStore.detach(token);
   };
+  // The preview uses the app's own providers, including when Wind is off.
+  const wind = dataManager.layers.get('wind')?.module;
+  if (wind?.readForecastVector) {
+    const wildfire = createWildfireTool({
+      publish: displayStore.publishWildfire,
+      closeSheet: () => styleManager.closeMobileSheet?.(),
+      input: () => inputFor(viewer),
+      pick: (position) => {
+        const canvas = renderer.canvas;
+        if (!canvas?.clientWidth || !canvas.clientHeight) return null;
+        return operations.annotationResolver.pickWorldFromScreen(
+          viewer,
+          position ? position.x / canvas.clientWidth : 0.5,
+          position ? position.y / canvas.clientHeight : 0.5,
+        );
+      },
+      terrain: operations.surface.terrain,
+      readWind: (point, options) => wind.readForecastVector(point, options),
+      createDrawing: () => createSpreadDrawing(renderer.draw),
+      frameCone: (ring, height) =>
+        styleManager.runImmediateNavigation('layer', () =>
+          flyToFootprint(
+            viewer,
+            ring.map(({ lon, lat }) => [lon, lat, height]),
+            {
+              duration: prefersReducedMotion() ? 0 : 1.2,
+              ground: operations.surface.groundFloor,
+            },
+          ),
+        ),
+    });
+    const disconnect = connectDisplay(wildfire.actions);
+    defer(() => {
+      disconnect();
+      wildfire.destroy();
+    });
+  }
   // TOOLS ▸ Draw: the same whiteboard, drawn by hand. It claims the pointer
   // while a session is open, so its teardown belongs to the application
   // lifetime rather than to whoever last pressed the button. A row's fly-to

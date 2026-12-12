@@ -483,3 +483,50 @@ test('wind whose source follows the timeline drops the note that it does not fol
   layer.destroy();
   clock.destroy();
 });
+
+test('point tools share the installed grid, respect model selection and can refresh independently', async () => {
+  const requests = [];
+  const { layer, calls } = harness({
+    async getSnapshot(args) {
+      requests.push(args);
+      return complete(args.model, {
+        u: new Float32Array(4).fill(requests.length),
+      });
+    },
+  });
+  const here = { lat: 30, lon: -97 };
+  await layer.update();
+  const sample = await layer.readForecastVector(here);
+  assert.deepEqual(sample, {
+    u: 1,
+    v: 3,
+    model: 'gfs',
+    validTime: '2026-09-14 18:00 UTC',
+    stale: false,
+  });
+  assert.equal(requests.length, 1);
+  assert.equal((await layer.readForecastVector(here, { refresh: true })).u, 2);
+  assert.equal(
+    (await layer.readForecastVector(here)).u,
+    1,
+    'independent refresh leaves layer alone',
+  );
+  layer.disable();
+  layer.setParams({ model: 'ifs' });
+  const controller = new AbortController();
+  const off = await layer.readForecastVector(here, {
+    signal: controller.signal,
+  });
+  assert.equal(off.model, 'ifs');
+  assert.equal(requests.at(-1).model, 'ifs');
+  assert.equal(requests.at(-1).signal, controller.signal);
+  assert.equal(layer.getValueAt(here.lat, here.lon), null);
+  assert.equal(calls.filter(([kind]) => kind === 'setField').length, 1);
+  controller.abort();
+  await assert.rejects(
+    layer.readForecastVector(here, { signal: controller.signal }),
+    { name: 'AbortError' },
+  );
+  assert.equal(requests.length, 3);
+  layer.destroy();
+});

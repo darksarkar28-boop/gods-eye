@@ -6080,6 +6080,46 @@ The layer draws its fire glows through the renderer's draw port and does not
 reach Cesium; a caller handing it a Cesium viewer, with no
 renderer bound, loads the `./render/cesium/unbound` export once first.
 
+## Wildfire and smoke preview
+
+Open **Tools → Wildfire and smoke → Place test point**, then click the
+globe or choose **Use map center**. Escape cancels placement. Alternatively,
+select an individual Active Fires detection and choose **Preview fire and
+smoke** on its Context card. A detection supplies the starting coordinates
+only. Test points work without a NASA key.
+
+The preview marks the origin and draws a solid orange fire footprint and a
+dashed blue smoke footprint with three elevated trails. The bearings point
+toward spread, clockwise from north. Select either legend button to frame
+that footprint. Drag **Hours ahead** from 6 to 24 in one-hour steps. Collapse
+the panel to see the globe with the simulation warning still visible. Clear,
+globe reset, entering Stories, scene playback, Cockpit, clean view, recording
+with panels hidden, and app teardown release the preview. This state stays
+out of shared links and saved scenes.
+
+The tool samples the selected GFS or ECMWF IFS surface field bilinearly at
+the origin. It can request the field while Wind is off. The slider holds this
+vector constant, independent of the world clock. **Refresh** requests a new
+snapshot. The panel shows the valid time and flags stale forecasts. If wind
+is unavailable, the tool draws only the origin until the user retries or
+explicitly chooses **Use example wind** (4 m/s east and 3 m/s north).
+
+A single terrain batch samples the origin and the four cardinal directions
+500 m away. Opposing pairs give the local uphill gradient. A missing or
+geoid-only neighbor disables the slope contribution and the panel says so.
+The fire cone combines wind and uphill direction. Smoke follows the wind.
+When a resultant vector is calm the corresponding footprint is circular.
+The shapes never receive picks or participate in ground-height sampling.
+
+**Illustration only.** Cone widths, fire speeds and smoke lift are visual
+assumptions. The preview omits fuels, moisture, barriers, suppression,
+changing weather and atmospheric dispersion. It cannot establish an active
+fire perimeter, air quality or a safe route. Never use it for emergency
+decisions.
+
+After `npm run build`, run `node scripts/qa-wildfire.mjs` to exercise both
+entry paths on the production globe with local data fixtures.
+
 ## FIRMS source status
 
 The FIRMS proxy requests VIIRS NOAA-20, VIIRS NOAA-21 and MODIS NRT (Terra and

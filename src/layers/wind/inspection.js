@@ -43,7 +43,7 @@ export function formatWindSpeed(speed, units = 'km/h') {
 }
 
 /** Sample the forecast vector at a supplied longitude and latitude. */
-export function sampleWindReading(snapshot, lon, lat) {
+export function sampleWindVector(snapshot, lon, lat) {
   if (!snapshot?.grid || !snapshot.u || !snapshot.v || snapshot.unavailable)
     return null;
   const { u, v } = sampleWind(
@@ -52,6 +52,14 @@ export function sampleWindReading(snapshot, lon, lat) {
     lat,
   );
   if (!Number.isFinite(u) || !Number.isFinite(v)) return null;
+  return { u, v };
+}
+
+/** Present a sampled vector as a speed and meteorological direction. */
+export function sampleWindReading(snapshot, lon, lat) {
+  const vector = sampleWindVector(snapshot, lon, lat);
+  if (!vector) return null;
+  const { u, v } = vector;
   return { speed: windSpeed(u, v), from: windFrom(u, v) };
 }
 

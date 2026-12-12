@@ -199,9 +199,10 @@ Context:
 - Wildfires (NASA FIRMS) were removed from runtime in v0.5.3, returned June 2026 as a
   bundled-snapshot layer (`local-firms`, 2026-05-25 data, ~58 MB in-repo), and were
   converted to **live NASA FIRMS data** on 2026-07-16: the `/api/firms` proxy merges
-  three VIIRS NRT sources (trailing 24 h, 30 min cache, serve-stale-on-failure) and the
-  bundled snapshot was deleted. Requires a free server-side `FIRMS_MAP_KEY`; without it
-  the layer row reads "Needs FIRMS_MAP_KEY — add it in Provider Settings".
+  two VIIRS sources and MODIS NRT (trailing 24 h, 30 min cache, serve-stale-on-failure).
+  The combined feed requires a server-side `FIRMS_MAP_KEY`. Without it the
+  layer requests a key unless the operator enables the public MODIS-only
+  feed with `FIRMS_PUBLIC_MODIS=1`.
 
 ---
 

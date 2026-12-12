@@ -25,6 +25,8 @@
  *   --url <url>        App URL (default http://localhost:4173)
  *   --headful          Show the browser (debugging)
  *   --offline-imagery  Use bundled texture for known Esri/OSM tile images only
+ *   --offline-assets   Use fallback fonts and the local flat terrain mesh
+ *   --render-scale <n>  Optional scene resolution scale for software rendering
  *   --keep-open        Leave the browser open after the run (debugging)
  *
  * To run without Google Maps or Cesium ion credentials, start Vite directly:
@@ -35,6 +37,7 @@
 
 import fs from 'node:fs';
 import puppeteer from 'puppeteer';
+import { trafficFixtureResponse } from './traffic-fixtures.mjs';
 import { respondToPlanespotters } from './qa-photo-stub.mjs';
 import { arrivalAngleViolated, arrivalRotationPassed } from '../src/tooling/trackArrivalObservation.mjs';
 import { aircraftModelSpec } from '../src/data/fleetModels.js';
@@ -70,6 +73,8 @@ const APP_URL = getOpt('--url', 'http://localhost:4173');
 const APP_ORIGIN = new URL(APP_URL).origin;
 const HEADFUL = getFlag('--headful');
 const OFFLINE_IMAGERY = getFlag('--offline-imagery');
+const OFFLINE_ASSETS = getFlag('--offline-assets');
+const RENDER_SCALE = Number(getOpt('--render-scale', 0));
 const KEEP_OPEN = getFlag('--keep-open');
 
 const CHROME_EXECUTABLE_CANDIDATES = [
@@ -168,6 +173,8 @@ async function main() {
     ? fs.readFileSync(new URL('../node_modules/cesium/Build/Cesium/Assets/Textures/NaturalEarthII/0/0/0.jpg', import.meta.url))
     : null;
   let offlineImageryRequests = 0;
+  if (OFFLINE_ASSETS) console.log('  Assets  : fallback fonts and flat terrain mesh');
+  if (RENDER_SCALE) console.log('  Scale   :', RENDER_SCALE);
   if (OFFLINE_IMAGERY) console.log('  Imagery : bundled NaturalEarthII fixture (tile images only)');
 
   // Verify the dev server is up before launching a browser.
@@ -199,7 +206,7 @@ async function main() {
       // kills frame production entirely (rAF stops while timers/evals stay
       // alive), wedging any rAF-awaiting evaluation. Same policy as
       // qa-focus-evidence: headful = real GPU.
-      ...(HEADFUL ? [] : ['--use-gl=angle', '--use-angle=swiftshader']),
+      ...(HEADFUL ? [] : ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader']),
       '--disable-dev-shm-usage',
       ...(process.platform === 'darwin' ? [] : ['--disable-web-security']),
       '--disable-background-timer-throttling',
@@ -219,7 +226,16 @@ async function main() {
 
   try {
     const page = await browser.newPage();
-  await page.evaluateOnNewDocument((base) => { window.__gevQaSourceBase = base; }, SOURCE_BASE);
+    await page.evaluateOnNewDocument((base, scale) => {
+      window.__gevQaSourceBase = base;
+      if (!scale) return;
+      const timer = setInterval(() => {
+        const viewer = window.__godsEyeView?.viewer;
+        if (!viewer) return;
+        clearInterval(timer);
+        viewer.resolutionScale = scale;
+      }, 100);
+    }, SOURCE_BASE, RENDER_SCALE);
     // What the camera follows, read through the app's follow service
     // (data/followed.js) rather than Cesium's `trackedEntity`: the follow
     // camera runs through the renderer's camera port, whose Cesium adapter
@@ -334,6 +350,17 @@ async function main() {
           body: offlineImageryTile,
         });
         return;
+      }
+      if (OFFLINE_ASSETS && request.method() === 'GET') {
+        if (url.origin === 'https://fonts.googleapis.com' && url.pathname === '/css2') {
+          request.respond({ status: 200, contentType: 'text/css', body: '' });
+          return;
+        }
+        if (url.origin === 'https://terrain.reearth.land'
+            && url.pathname.startsWith('/cesium-mesh/ellipsoid/')) {
+          request.respond(trafficFixtureResponse(request));
+          return;
+        }
       }
       // Aircraft photo lookups never reach the third party: no photos.
       if (respondToPlanespotters(request)) return;
@@ -1215,8 +1242,14 @@ async function main() {
           if (!manager.isEnabled(id)) await manager.setEnabled(id, true);
           manager.layers.get(id).module.stopTracking();
         }
+        // Stopping satellite tracking releases the spoken subject but can
+        // deliberately leave its last Context card open. This scenario needs
+        // an unselected view, just like closing that card in the UI.
+        const { useEntityCardStore } = await import(`${window.__gevQaSourceBase}/ui/stores/entityCard.js`);
+        useEntityCardStore().clear({ dismiss: true });
         const Cesium = await import('/node_modules/cesium/Build/Cesium/index.js');
         app.viewer.camera.cancelFlight();
+        app.viewer.scene.tweens.removeAll();
         app.viewer.camera.setView({
           destination: Cesium.Cartesian3.fromDegrees(-97.74, 30.27, 40000),
           orientation: { heading: 0, pitch: -Math.PI / 2, roll: 0 },
@@ -1243,9 +1276,18 @@ async function main() {
         JSON.stringify(nearbyOpened),
       );
       // Each layer's count is its layer card's head figure (LayerCard.vue).
-      await page.waitForFunction(() => ['flights', 'military'].every((id) =>
-        /\d/.test(document.querySelector(`.view-context .layer-card[data-layer="${id}"] .view-context__block-head strong`)?.textContent ?? ''),
-      ), { timeout: 15000 });
+      // A number from the previous orbital view can still be in the DOM.
+      // Require the new center and both populated rows before comparing them.
+      await page.waitForFunction(async () => {
+        const { useEntityCardStore } = await import(`${window.__gevQaSourceBase}/ui/stores/entityCard.js`);
+        const store = useEntityCardStore();
+        const center = store.view?.center;
+        window.__godsEyeView.viewer.scene.requestRender();
+        return !store.card && Math.abs(center?.lat - 30.27) < 0.02
+          && Math.abs(center?.lon + 97.74) < 0.02
+          && ['flights', 'military'].every((id) =>
+            /[1-9]/.test(document.querySelector(`.view-context .layer-card[data-layer="${id}"] .view-context__block-head strong`)?.textContent ?? ''));
+      }, { timeout: 30000, polling: 200 });
       const panelVsSpoken = await evalPage(async () => {
         const { useEntityCardStore } = await import(`${window.__gevQaSourceBase}/ui/stores/entityCard.js`);
         const { contextRadiusKm, overheadRangeKm } = await import(`${window.__gevQaSourceBase}/ui/contextRadius.js`);

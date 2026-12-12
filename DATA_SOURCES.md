@@ -511,8 +511,11 @@ Bundled OSM-derived data is distributed under [ODbL 1.0](https://opendatacommons
 FIRMS active fires are **fetched live at runtime** (CC0 / U.S. public domain data): the
 `/api/firms` server-side proxy merges the two VIIRS NRT sources (NOAA-20, NOAA-21)
 and MODIS NRT (Terra + Aqua), clamped to the trailing 24 h, cached 30 min to respect the shared MAP_KEY
-transaction quota. Requires a free `FIRMS_MAP_KEY`
-(https://firms.modaps.eosdis.nasa.gov/api/map_key/); the layer is empty without it.
+transaction quota. The combined feed uses a free [FIRMS_MAP_KEY](https://firms.modaps.eosdis.nasa.gov/api/map_key/).
+Without a key, the layer stays empty unless the server operator enables
+`FIRMS_PUBLIC_MODIS=1`. That mode fetches NASA's [24-hour global MODIS CSV](https://firms.modaps.eosdis.nasa.gov/data/active_fire/modis-c6.1/csv/MODIS_C6_1_Global_24h.csv)
+and uses the same time window and a separate 30-minute cache. Coverage is
+limited to MODIS. A configured key always takes precedence.
 The former bundled 2026-05-25 snapshot was removed 2026-07-16. Suomi NPP (`VIIRS_SNPP_NRT`)
 is not requested: NASA stopped delivering it on 2026-11-02.
 

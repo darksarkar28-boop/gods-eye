@@ -10,8 +10,8 @@
  *   (i)   LIVE — layer loads >1000 detections, no error, label 'LIVE ·',
  *         /api/firms/status reports the key + transaction telemetry.
  *   (ii)  CARDS — the shared world-overlay canvas reports painted FIRMS
- *         entries and is non-blank at a fire cluster (detections LOD) AND at
- *         global zoom (cell cards); aggregate cells expose no action target.
+ *         entries at a fire cluster. Global zoom aggregates those detections
+ *         without ambient labels or individual action targets.
  *   (iii) KEYLESS — /api/firms intercepted to 503 {error:'no_key'}:
  *         stats.error 'KEY REQUIRED', zero fires, no crash.
  *   (iv)  STALE — /api/firms intercepted to a stale:true payload with
@@ -46,6 +46,7 @@ const getOpt = (name, dflt) => {
 const APP_URL = getOpt('--url', 'http://localhost:4420');
 const HEADFUL = argv.includes('--headful');
 const FIXTURES = argv.includes('--fixtures');
+const fixtureTime = Number(getOpt('--fixture-time', Date.now()));
 
 const CHROME_EXECUTABLE_CANDIDATES = [
   process.env.PUPPETEER_EXECUTABLE_PATH,
@@ -107,7 +108,7 @@ async function cardCanvasInk(page) {
 }
 
 /** Wait for two consecutive painted frames instead of sampling a render gap. */
-async function waitForCardCanvasInk(page, { timeoutMs = 12000 } = {}) {
+async function waitForCardCanvasInk(page, { timeoutMs = 30000 } = {}) {
   const deadline = Date.now() + timeoutMs;
   let consecutive = 0;
   let sample = null;
@@ -142,7 +143,7 @@ async function firmsActionSnapshot(page) {
 }
 
 /** Wait until the accessible mirror reflects the requested FIRMS action count. */
-async function waitForFirmsActionCount(page, expected, { timeoutMs = 12000 } = {}) {
+async function waitForFirmsActionCount(page, expected, { timeoutMs = 30000 } = {}) {
   const deadline = Date.now() + timeoutMs;
   let snapshot = await firmsActionSnapshot(page);
   while (Date.now() < deadline && snapshot.count !== expected) {
@@ -155,12 +156,15 @@ async function waitForFirmsActionCount(page, expected, { timeoutMs = 12000 } = {
 
 /** Boot the app and enable the fires layer, polling until settled. */
 async function bootAndEnable(page, { timeoutS = 45 } = {}) {
-  await page.goto(APP_URL, { waitUntil: 'domcontentloaded', timeout: 60000 });
+  await page.goto(new URL('?welcome=0&lang=en', APP_URL).href, { waitUntil: 'domcontentloaded', timeout: 60000 });
   await page.waitForFunction(
-    () => window.__godsEyeView?.viewer && window.__godsEyeView?.dataManager,
+    () => window.__godsEyeView?.viewer && window.__godsEyeView?.dataManager
+      && document.querySelector('#loading-screen.hidden'),
     { timeout: 60000 },
   );
-  await sleep(5000);
+  if (FIXTURES) await page.evaluate(() => {
+    window.__godsEyeView.viewer.resolutionScale = 0.4;
+  });
   await page.keyboard.press('Escape');
   return page.evaluate(async (tS) => {
     const dm = window.__godsEyeView.dataManager;
@@ -194,7 +198,7 @@ async function setView(page, lon, lat, height) {
 
 /** Fabricated stale-but-recent proxy payload for section (iv). */
 function stalePayload() {
-  const now = Date.now();
+  const now = fixtureTime;
   const acq = new Date(now - 2 * 3600000);
   const acqDate = acq.toISOString().slice(0, 10);
   const acqTime = `${String(acq.getUTCHours()).padStart(2, '0')}${String(acq.getUTCMinutes()).padStart(2, '0')}`;
@@ -221,7 +225,7 @@ function freshFixturePayload() {
     lon: -97.9 + Math.floor(i / 40) * 0.008,
     frp: 5 + (i % 137),
   }));
-  return { ...template, fetchedAt: Date.now(), stale: false, count: fires.length, fires };
+  return { ...template, fetchedAt: fixtureTime, stale: false, count: fires.length, fires };
 }
 
 async function main() {
@@ -252,7 +256,7 @@ async function main() {
     ...(findChromeExecutable() ? { executablePath: findChromeExecutable() } : {}),
     args: [
       '--no-sandbox', '--disable-setuid-sandbox', '--use-gl=angle', '--use-angle=swiftshader',
-      '--disable-dev-shm-usage', '--disable-web-security',
+      '--disable-dev-shm-usage', '--enable-unsafe-swiftshader',
       '--disable-background-timer-throttling', '--disable-renderer-backgrounding',
       '--window-size=1440,900',
     ],
@@ -266,15 +270,23 @@ async function main() {
     await page.setRequestInterception(true);
     let interceptMode = FIXTURES ? 'fixture' : 'live';
     const stableStalePayload = stalePayload();
+    const tile = FIXTURES && fs.readFileSync(path.join(REPO_ROOT,
+      'node_modules/cesium/Build/Cesium/Assets/Textures/NaturalEarthII/0/0/0.jpg'));
     page.on('request', (req) => {
       const url = req.url();
+      if (FIXTURES && /^https?:/.test(url) && new URL(url).origin !== new URL(APP_URL).origin) {
+        if (req.resourceType() === 'image') return req.respond({
+          contentType: 'image/jpeg', headers: { 'Access-Control-Allow-Origin': '*' }, body: tile,
+        });
+        return req.abort();
+      }
       if (interceptMode === 'live') { req.continue(); return; }
       if (url.includes('/api/firms/status')) {
         req.respond({
           status: 200, contentType: 'application/json',
           body: JSON.stringify(interceptMode === 'keyless'
             ? { hasKey: false }
-            : { hasKey: true, lastFetch: Date.now() - 7200000, count: 3, stale: true, ttlMs: 1800000, transactions: null }),
+            : { hasKey: true, lastFetch: fixtureTime - 7200000, count: 3, stale: true, ttlMs: 1800000, transactions: null }),
         });
         return;
       }
@@ -285,6 +297,9 @@ async function main() {
           req.respond({ status: 200, contentType: 'application/json', body: JSON.stringify(interceptMode === 'fixture' ? freshFixturePayload() : stableStalePayload) });
         }
         return;
+      }
+      if (FIXTURES && new URL(url).pathname.startsWith('/api/')) {
+        return req.respond({ contentType: 'application/json', body: '{}' });
       }
       try { req.continue(); } catch { /* already handled */ }
     });
@@ -302,8 +317,8 @@ async function main() {
       if (!ok) exitCode = 1;
     }
 
-    // ── (ii) CARDS — canvas overlay draws at both LODs ──────────────────────
-    console.log('\n(ii) CARDS — tactical card overlay ink at both LODs...');
+    // ── (ii) CARDS — overlay follows the current LOD ──────────────────────
+    console.log('\n(ii) CARDS — painted local cards and quiet global aggregation...');
     {
       const strongest = await page.evaluate(() => {
         const mod = window.__godsEyeView.dataManager.layers.get('local-firms').module;
@@ -322,19 +337,24 @@ async function main() {
         if (!(det.present && det.painted > 0 && det.ink > 500)) exitCode = 1;
         await page.screenshot({ path: path.join(SHOTS_DIR, 'firms-cards-detections.png') });
 
-        // Global LOD band starts at 9,000 km; its labelDistance is 12,000 km
-        // (cards fade to zero beyond it, matching the legacy labels) — so the
-        // cell-card proof must sit inside that window.
+        // At orbit the layer renders a heatmap and suppresses floating cards.
+        // Wait for aggregation, not just a blank frame during the transition.
         await setView(page, strongest.longitude, strongest.latitude, 10000000);
-        // Do not let the previous detections frame satisfy the ink predicate
-        // before the 650 ms LOD watcher has swapped in aggregate cell cards.
+        await page.waitForFunction(() => {
+          const { viewer, dataManager } = window.__godsEyeView;
+          viewer.scene.requestRender();
+          const { cells, count } = dataManager.layers.get('local-firms').module.getStats();
+          return viewer.camera.positionCartographic.height > 9900000 && cells > 0 && cells < count;
+        }, { timeout: 30000 });
         const aggregateActions = await waitForFirmsActionCount(page, 0);
-        const cells = await waitForCardCanvasInk(page);
-        record('CARDS: global-LOD cell cards drawn (host source + canvas ink)',
-          cells.present && cells.painted > 0 && cells.ink > 500,
-          `entries=${cells.entries} candidates=${cells.candidates} projected=${cells.projected} `
-          + `painted=${cells.painted} inkPx=${cells.ink}`);
-        if (!(cells.present && cells.painted > 0 && cells.ink > 500)) exitCode = 1;
+        const cells = await cardCanvasInk(page);
+        const groups = await page.evaluate(() =>
+          window.__godsEyeView.dataManager.layers.get('local-firms').module.getStats().cells);
+        const quiet = cells.present && cells.entries === 0 && cells.painted === 0
+          && (!FIXTURES || groups === 1);
+        record('CARDS: global heat cells suppress ambient cards', quiet,
+          `groups=${groups} entries=${cells.entries} painted=${cells.painted}`);
+        if (!quiet) exitCode = 1;
         record('CARDS: aggregate cells expose no FIRMS action target',
           aggregateActions.count === 0,
           `actionButtons=${aggregateActions.count}`);
@@ -380,22 +400,29 @@ async function main() {
         `painted=${actionCards.painted} actionButtons=${beforeActions.count}`);
       exitCode = 1;
     } else {
-      const prepared = await page.evaluate(() => {
+      const prepared = await page.evaluate(async () => {
+        const { findCamera } = await import('/src/render/rendererOf.js');
         const gev = window.__godsEyeView;
         const mod = gev.dataManager.layers.get('local-firms').module;
         const target = mod.getDetectableObjects({ maxCount: 1 })[0];
         if (!target?.position) return null;
 
-        const sentinel = gev.viewer.entities.add({
-          id: 'qa-firms-prior-camera-owner',
-          position: target.position,
+        // The shared navigation policy owns the renderer's follow port.
+        // A raw Cesium trackedEntity belongs to a different caller.
+        const port = findCamera(gev.viewer);
+        const owner = 'qa-firms-prior-camera-owner';
+        port.follow({
+          key: owner,
+          position: () => target.position,
+          frame: 'enu',
+          viewFrom: { x: 0, y: -100, z: 60000 },
         });
-        gev.viewer.trackedEntity = sentinel;
+        if (port.followed?.key !== owner) throw new Error('Camera follow was not acquired');
 
         const camera = gev.viewer.camera;
         const originalFly = camera.flyToBoundingSphere;
         const proof = {
-          sentinel,
+          port,
           originalFly,
           flightCount: 0,
           trackedAtFlight: 'not-called',
@@ -411,7 +438,7 @@ async function main() {
         window.addEventListener('gev:world-request-focus', proof.onRequest);
         camera.flyToBoundingSphere = function qaFirmsObservedFlight(...args) {
           proof.flightCount += 1;
-          proof.trackedAtFlight = gev.viewer.trackedEntity?.id || null;
+          proof.trackedAtFlight = port.followed?.key ?? gev.viewer.trackedEntity?.id ?? null;
           return originalFly.apply(this, args);
         };
         window.__qaFirmsActionProof = proof;
@@ -439,7 +466,14 @@ async function main() {
           if (settled) break;
           await sleep(100);
         }
-        await sleep(250);
+        // The accessible mirror is repainted on a later frame, after the
+        // shared camera flight moves the selected card into view.
+        await page.waitForFunction(() => {
+          window.__godsEyeView.viewer.scene.requestRender();
+          return [...document.querySelectorAll(
+            '#world-overlay-action-list button[aria-pressed="true"]',
+          )].some((b) => b.dataset.overlayActionKey?.startsWith('firms\u0000'));
+        }, { timeout: 20000, polling: 150 }).catch(() => {});
 
         const proof = await page.evaluate(() => {
           const gev = window.__godsEyeView;
@@ -451,7 +485,7 @@ async function main() {
           const result = {
             flightCount: state?.flightCount || 0,
             trackedAtFlight: state?.trackedAtFlight,
-            trackingReleased: gev.viewer.trackedEntity == null,
+            trackingReleased: state.port.followed == null && gev.viewer.trackedEntity == null,
             generationBefore: state?.generationBefore,
             generationAfter: gev.styleManager._navigationGeneration,
             request: state?.request || null,
@@ -463,7 +497,7 @@ async function main() {
           if (state) {
             gev.viewer.camera.flyToBoundingSphere = state.originalFly;
             window.removeEventListener('gev:world-request-focus', state.onRequest);
-            if (state.sentinel) gev.viewer.entities.remove(state.sentinel);
+            if (state.port.followed) state.port.follow(null);
           }
           delete window.__qaFirmsActionProof;
           return result;
@@ -478,7 +512,7 @@ async function main() {
           && proof.request?.id === proof.selectedEntityId
           && proof.selectedActionCount === 1;
         record('ACTION (synthetic): stable fire selects once and shared policy owns flight', actionOk,
-          `clicked=${clicked} flights=${proof.flightCount} trackedAtFlight=${JSON.stringify(proof.trackedAtFlight)} `
+          `clicked=${clicked} flights=${proof.flightCount} released=${proof.trackingReleased} trackedAtFlight=${JSON.stringify(proof.trackedAtFlight)} `
           + `generation=${proof.generationBefore}->${proof.generationAfter} `
           + `request=${JSON.stringify(proof.request)} selected=${JSON.stringify(proof.selectedEntityId)} `
           + `selectedActions=${proof.selectedActionCount}`);

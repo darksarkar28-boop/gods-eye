@@ -152,8 +152,8 @@ export async function fetchFirms(
  *   GET /api/firms        → {fetchedAt, stale, ttlMs, sources, count, fires}
  *   GET /api/firms/status → {hasKey, lastFetch, count, stale, ttlMs, transactions}
  *
- * Keyless (no FIRMS_MAP_KEY): /api/firms → 503 {error:'no_key'}; status →
- * {hasKey:false}. Upstream is never touched without a key.
+ * With no key this returns 503 without fetching, unless the operator sets
+ * FIRMS_PUBLIC_MODIS=1 to use NASA's global 24-hour MODIS download.
  *
  * /api/firms answers the trailing 24 hours to now. A source may instead
  * answer the 24 hours to a set time, naming its end as `at` (epoch ms); the
@@ -163,6 +163,28 @@ export async function fetchFirms(
  * @returns {import('vite').Plugin}
  */
 export function firmsProxy() {
+  const keyed = createFeed(false);
+  const modis =
+    process.env.FIRMS_PUBLIC_MODIS === '1' ? createFeed(true) : null;
+  // Provider Settings can add/remove a key without restarting. Keep each
+  // product's in-flight requests, cached bytes and count summaries separate.
+  const active = () => (modis && !mapKey() ? modis : keyed);
+  const installMiddleware = (server) => {
+    server.middlewares.use('/api/firms', (req, res) =>
+      active().handle(req, res),
+    );
+  };
+  return {
+    name: 'firms-proxy',
+    api: { readLayerCount: () => active().readLayerCount() },
+    configureServer: installMiddleware,
+    configurePreviewServer: installMiddleware,
+  };
+}
+
+const mapKey = () => String(process.env.FIRMS_MAP_KEY || '').trim();
+
+function createFeed(publicModis) {
   const TTL_MS = 30 * 60_000;
   const STATUS_TTL_MS = 5 * 60_000;
   const SOURCES = ['VIIRS_NOAA20_NRT', 'VIIRS_NOAA21_NRT', 'MODIS_NRT'];
@@ -173,10 +195,11 @@ export function firmsProxy() {
    */
   const FIRMS_MAX_RESPONSE_BYTES = 64 * 1024 * 1024;
   const CACHE_DIR = path.join(process.cwd(), '.gev-cache');
-  const CACHE_PATH = path.join(CACHE_DIR, 'firms.json');
+  const cacheName = publicModis ? 'firms-modis' : 'firms';
+  const CACHE_PATH = path.join(CACHE_DIR, `${cacheName}.json`);
   // Per-minute detection counts ({at, minutes}) beside the cache, so the
   // layer count can be read without parsing the whole cache.
-  const COUNT_PATH = path.join(CACHE_DIR, 'firms-count.json');
+  const COUNT_PATH = path.join(CACHE_DIR, `${cacheName}-count.json`);
   /** @type {?{at: number, sources: Array<object>, fires: Array<object>, minutes: Array<object>}} */
   let mem = null;
   let diskChecked = false;
@@ -188,8 +211,6 @@ export function firmsProxy() {
   let statusInflight = null;
   /** @type {?{entry: object, stale: boolean, from: number, until: number, body: Buffer, gzip: ?Promise<?Buffer>}} */
   let served = null;
-
-  const mapKey = () => String(process.env.FIRMS_MAP_KEY || '').trim();
 
   async function readDiskOnce() {
     if (diskChecked) return;
@@ -269,7 +290,10 @@ export function firmsProxy() {
    * it embeds the MAP_KEY.
    */
   async function fetchSource(key, source) {
-    const url = `https://firms.modaps.eosdis.nasa.gov/api/area/csv/${encodeURIComponent(key)}/${source}/world/2`;
+    const download = source === 'MODIS_C6_1_Global_24h';
+    const url = download
+      ? 'https://firms.modaps.eosdis.nasa.gov/data/active_fire/modis-c6.1/csv/MODIS_C6_1_Global_24h.csv'
+      : `https://firms.modaps.eosdis.nasa.gov/api/area/csv/${encodeURIComponent(key)}/${source}/world/2`;
     const signal = AbortSignal.timeout(60_000);
     const res = await fetchFirms(url, { signal });
     if (!res.ok) {
@@ -281,6 +305,10 @@ export function firmsProxy() {
       await readResponseTextCapped(res, FIRMS_MAX_RESPONSE_BYTES, signal),
     );
     if (records === null) throw new Error('non-CSV upstream response');
+    // The download omits the instrument column present on the Area API.
+    if (download) {
+      for (const record of records) record.instrument = 'MODIS';
+    }
     return records;
   }
 
@@ -294,7 +322,7 @@ export function firmsProxy() {
     const now = Date.now();
     const sources = [];
     const fires = [];
-    for (const source of SOURCES) {
+    for (const source of key ? SOURCES : ['MODIS_C6_1_Global_24h']) {
       try {
         const records = filterTrailing24h(await fetchSource(key, source), now);
         // NOT fires.push(...records): spread passes each record as an argument,
@@ -387,10 +415,10 @@ export function firmsProxy() {
     return statusInflight;
   }
 
-  // With a key, count the live cache's acquisition minutes or read the
+  // Count the live cache's acquisition minutes or read the
   // compact disk summary. This reader neither loads the raw cache nor fetches.
   async function readLayerCount() {
-    if (!mapKey()) return null;
+    if (!publicModis && !mapKey()) return null;
     const saved = mem ? null : await readCountDisk();
     // The feed may have warmed during the sidecar read.
     const summary = mem ?? saved;
@@ -402,8 +430,9 @@ export function firmsProxy() {
       : null;
   }
 
-  const installMiddleware = (server) => {
-    server.middlewares.use('/api/firms', async (req, res) => {
+  return {
+    readLayerCount,
+    async handle(req, res) {
       const send = (status, body, headers = {}) => {
         if (res.headersSent) return;
         res.writeHead(status, {
@@ -429,7 +458,7 @@ export function firmsProxy() {
         await readDiskOnce();
 
         if (subPath === '/status') {
-          if (!key) {
+          if (!key && !publicModis) {
             sendJson(200, {
               hasKey: false,
               lastFetch: null,
@@ -440,9 +469,10 @@ export function firmsProxy() {
             });
             return;
           }
-          const transactions = await getTransactions(key);
+          const transactions = key ? await getTransactions(key) : null;
           sendJson(200, {
-            hasKey: true,
+            hasKey: Boolean(key),
+            ...(publicModis && { publicModis: true }),
             lastFetch: mem ? mem.at : null,
             count: mem ? mem.fires.length : null,
             stale: mem ? Date.now() - mem.at >= TTL_MS : false,
@@ -452,7 +482,7 @@ export function firmsProxy() {
           return;
         }
 
-        if (!key) {
+        if (!key && !publicModis) {
           sendJson(503, { error: 'no_key' });
           return;
         }
@@ -499,12 +529,6 @@ export function firmsProxy() {
         console.warn('[firms-proxy] error:', err?.message || err);
         sendJson(500, { error: 'firms proxy error' });
       }
-    });
-  };
-  return {
-    name: 'firms-proxy',
-    api: { readLayerCount },
-    configureServer: installMiddleware,
-    configurePreviewServer: installMiddleware,
+    },
   };
 }

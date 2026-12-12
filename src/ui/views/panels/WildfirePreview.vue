@@ -45,14 +45,22 @@ const decimal = (value) => formatNumber(value, { maximumFractionDigits: 1 });
             <UiButton variant="action" @click="display.act('placeWildfire')">{{ t('Cancel') }}</UiButton>
           </div>
         </template>
-        <template v-else-if="!view.collapsed">
+        <div v-else-if="view.collapsed" class="wf-warning" role="status">
+          <p v-if="view.wind?.model === 'example'">{{ t('Example wind') }}</p>
+          <p v-if="view.wind?.stale">{{ t('Cached forecast · stale') }}</p>
+          <p v-if="view.grade == null">{{ t('Slope unavailable') }}</p>
+        </div>
+        <div v-else class="wf-details ui-scroll">
           <div class="wf-row wf-point">
             <span>{{ view.point.source === 'firms' ? t('Fire detection') : t('Test point') }}</span>
             <bdi dir="ltr">{{ coordinate(view.point.lat) }} · {{ coordinate(view.point.lon) }}</bdi>
           </div>
           <div role="status">
             <p v-if="view.loading">{{ t('Loading forecast') }}…</p>
-            <p v-else-if="view.speed == null">{{ t('Wind unavailable') }}</p>
+            <template v-else-if="view.speed == null">
+              <p class="wf-warning">{{ t('Wind unavailable') }}</p>
+              <p>{{ view.grade != null ? t('Slope · {grade}%', { grade: decimal(view.grade * 100) }) : t('Slope unavailable') }}</p>
+            </template>
             <template v-else>
               <p v-if="view.wind.model === 'example'" class="wf-warning">{{ t('Example wind') }}</p>
               <p v-else>{{ t('{model} forecast · {time}', { model: view.wind.model === 'ifs' ? 'ECMWF IFS' : 'GFS', time: view.wind.validTime || t('Unavailable') }) }}</p>
@@ -86,7 +94,7 @@ const decimal = (value) => formatNumber(value, { maximumFractionDigits: 1 });
             <UiButton v-if="!view.loading && view.speed == null" variant="action" @click="display.act('exampleWildfire')">{{ t('Use example wind') }}</UiButton>
             <UiButton variant="action" :disabled="view.loading" @click="display.act('refreshWildfire')">{{ t('Refresh') }}</UiButton>
           </div>
-        </template>
+        </div>
       </section>
     </Teleport>
   </section>
@@ -95,6 +103,8 @@ const decimal = (value) => formatNumber(value, { maximumFractionDigits: 1 });
 <style scoped>
 :global(body.gev-wildfire-pick .cesium-widget canvas) { cursor: crosshair; }
 .wildfire-preview {
+  display: flex;
+  flex-direction: column;
   position: fixed;
   z-index: 122;
   inset: 80px auto auto 50%;
@@ -112,6 +122,8 @@ const decimal = (value) => formatNumber(value, { maximumFractionDigits: 1 });
   font: 12px/1.45 var(--font-sans);
   pointer-events: auto;
 }
+/* Keep the warning and clear action visible while the controls scroll. */
+.wf-details { overflow: auto; min-height: 0; overscroll-behavior: contain; }
 header, .wf-row {
   display: flex;
   align-items: center;
@@ -119,7 +131,7 @@ header, .wf-row {
   justify-content: space-between;
   flex-wrap: wrap;
 }
-header { flex-wrap: nowrap; gap: 5px; }
+header { flex-wrap: nowrap; flex: none; gap: 5px; }
 .wf-title {
   display: flex;
   flex-wrap: wrap;
@@ -147,6 +159,8 @@ bdi, output { font: 12px var(--font-mono); font-variant-numeric: tabular-nums; }
   font: 600 12px var(--font-sans);
   letter-spacing: 0;
   white-space: normal;
+  overflow-wrap: anywhere;
+  min-width: 0;
   min-height: 30px;
 }
 .wf-cones svg { flex: none; }
@@ -165,6 +179,14 @@ output { color: var(--accent); }
   header strong { font-size: 13px; }
   header .ui-button { width: 32px; height: 32px; }
   .wf-row .ui-button { min-height: 36px; }
+  .wf-cones { align-items: stretch; }
+  .wf-cones .ui-button {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 2px 4px;
+  }
+  .wf-cones bdi { grid-area: 2 / 1; overflow-wrap: normal; }
+  .wf-cones svg { grid-area: 1 / 2 / span 2; }
   /* Leave the phone's language, provider and Stories buttons reachable. */
   .wildfire-preview {
     top: calc(var(--mobile-top-inset, 0px) + 56px);

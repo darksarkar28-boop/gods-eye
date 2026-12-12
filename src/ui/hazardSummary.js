@@ -1,3 +1,4 @@
+import { isGeoPoint } from '../geoDistance.js';
 import { formatNumber, t } from '../i18n/index.js';
 import { contextAgeText, frpNumber, utcStamp } from './contextTime.js';
 import { cardFactText, factLabel, factValue } from './stores/entityCard.js';
@@ -124,8 +125,20 @@ function fireSummary(card, facts, module) {
   const source = joined(satellite, sensor !== satellite && sensor);
   const slider = record && module?.getRowControls?.()?.slider;
   const mw = t('{n} MW', { n: value });
+  // A card may retain its facts after refresh. Only the individual
+  // detection still returned by the layer can supply an ignition point.
+  const detection =
+    record?.key?.startsWith('firms:') &&
+    record.key === card.identity?.id &&
+    !card.obscured &&
+    !card.positionUnconfirmed &&
+    isGeoPoint(card) &&
+    isGeoPoint(record)
+      ? { lat: record.lat, lon: record.lon }
+      : null;
   return {
     layer: card.layerId,
+    detection,
     lead: {
       value,
       unit: 'MW',

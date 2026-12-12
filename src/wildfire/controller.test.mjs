@@ -238,6 +238,7 @@ test('Tools, map center, the forecast legend, slider, zoom controls and clear sh
   assert.equal(display.wildfire.collapsed, true);
   assert.ok(!find('#wildfire-hours'));
   assert.match(panel.textContent, /emergency decisions/);
+  assert.match(panel.textContent, /Cached forecast · stale/);
   assert.equal(scene.released, 0);
   fold.click();
   await nextTick();

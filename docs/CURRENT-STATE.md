@@ -6195,6 +6195,15 @@ which embeds the MAP_KEY.
 
 ## First-run mission launcher
 
+The welcome card offers an optional Explorer Missions section. It includes a
+daily geography challenge, and the Tools panel offers six place challenges
+with a globe flight after a correct answer. Completed places are marked in
+Tools. The daily question changes at midnight UTC. An answer left over from
+the previous day cannot score the new question. Discoveries, badges and
+daily streaks are saved in this browser and shared between its tabs. If
+storage is blocked, progress stays in memory for the session and the panel
+reports the limitation.
+
 `src/firstRunExperience.js`, `#first-run-launcher` (`src/ui/views/WelcomeView.vue`),
 styles in `src/ui/styles/first-run.css`. Open-source Core presents a single-screen
 Keyhole welcome after startup settles, paired with the unified brand tagline

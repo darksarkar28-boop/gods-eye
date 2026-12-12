@@ -21,6 +21,7 @@ import LayerSectionIndex from './panels/LayerSectionIndex.vue';
 import LayerFinder from './panels/LayerFinder.vue';
 import SmartLayersSwitch from './panels/SmartLayersSwitch.vue';
 import DataLibraryBrowse from './panels/DataLibraryBrowse.vue';
+import ExplorerMissions from './panels/ExplorerMissions.vue';
 
 const finder = useLayerFinderStore();
 const toggleList = ref(null);
@@ -105,6 +106,7 @@ onBeforeUnmount(() => stopOpenClass?.());
       <div class="utilities-tools"><GeoImport /><DrawControls /></div>
       <div id="utilities-toggles" class="data-toggle-list utilities-list"></div>
     </section>
+    <ExplorerMissions />
     <section class="tools-section" data-section="imagery" :aria-label="t('Imagery')">
       <h3 class="data-layer-group-heading tools-heading" data-group="imagery">{{ t('Imagery') }}</h3>
       <div id="tools-imagery-toggles" class="data-toggle-list utilities-list"></div>

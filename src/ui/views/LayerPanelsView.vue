@@ -106,11 +106,11 @@ onBeforeUnmount(() => stopOpenClass?.());
       <div class="utilities-tools"><GeoImport /><DrawControls /></div>
       <div id="utilities-toggles" class="data-toggle-list utilities-list"></div>
     </section>
+    <ExplorerMissions />
     <section class="tools-section" data-section="imagery" :aria-label="t('Imagery')">
       <h3 class="data-layer-group-heading tools-heading" data-group="imagery">{{ t('Imagery') }}</h3>
       <div id="tools-imagery-toggles" class="data-toggle-list utilities-list"></div>
     </section>
-    <ExplorerMissions />
     <WorkflowsSection />
   </RailPanel>
 

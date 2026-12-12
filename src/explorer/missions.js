@@ -57,7 +57,7 @@ export const MISSIONS = Object.freeze([
   },
 ]);
 
-const DAY_MS = 86400000;
+export const DAY_MS = 86400000;
 export const utcDay = (time = Date.now()) => Math.floor(time / DAY_MS);
 
 export function missionForDay(day) {

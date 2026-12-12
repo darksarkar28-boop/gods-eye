@@ -10,6 +10,9 @@ const props = defineProps({ compact: { type: Boolean, default: false } });
 const emit = defineEmits(['view', 'layout']);
 const store = useExplorerStore();
 const { profile, storageAvailable, selected, mission, streak, dailyDone, result } = storeToRefs(store);
+const answers = computed(() => mission.value.choices.map((label, index) => ({
+  label, index, id: mission.value.id, day: store.day,
+})));
 const flightError = ref(false);
 const badgeCount = computed(() => Number(profile.value.completed.length >= 1)
   + Number(profile.value.completed.length >= 3)
@@ -21,9 +24,9 @@ function choose(id) {
   store.select(id);
 }
 
-function answer(index) {
+function answer(choice) {
   flightError.value = false;
-  store.answer(index);
+  store.answer(choice.index, choice.id, choice.day);
 }
 
 function viewPlace() {
@@ -31,18 +34,11 @@ function viewPlace() {
   if (!flightError.value && props.compact) emit('view');
 }
 
-let timer;
+let detach;
 onMounted(() => {
-  store.refresh();
-  timer = setInterval(store.refresh, 60000);
-  window.addEventListener('storage', store.syncStorage);
-  document.addEventListener('visibilitychange', store.refresh);
+  detach = store.attach();
 });
-onBeforeUnmount(() => {
-  clearInterval(timer);
-  window.removeEventListener('storage', store.syncStorage);
-  document.removeEventListener('visibilitychange', store.refresh);
-});
+onBeforeUnmount(() => detach?.());
 </script>
 
 <template>
@@ -52,18 +48,18 @@ onBeforeUnmount(() => {
       <p class="explorer__intro">{{ t('Discover places and earn badges. A new challenge arrives daily at midnight UTC.') }}</p>
       <div v-if="!compact" class="explorer__missions" role="group" :aria-label="t('Choose a mission')">
         <UiButton variant="action" size="compact" :pressed="selected === null" @click="choose(null)">{{ t('Daily challenge') }}</UiButton>
-        <UiButton v-for="item in MISSIONS" :key="item.id" variant="action" size="compact" :pressed="selected === item.id" @click="choose(item.id)">{{ translateKnown(item.title) }}</UiButton>
+        <UiButton v-for="item in MISSIONS" :key="item.id" variant="action" size="compact" :pressed="selected === item.id" @click="choose(item.id)">{{ translateKnown(item.title) }}<span v-if="profile.completed.includes(item.id)"> · {{ t('Done') }}</span></UiButton>
       </div>
       <div class="explorer__question">
         <p class="explorer__eyebrow">{{ selected === null ? t('Daily challenge') : t('Discovery mission') }} <span v-if="selected === null && dailyDone">· {{ t('Completed today') }}</span></p>
-        <h4>{{ translateKnown(mission.title) }}</h4>
+        <h4 aria-live="polite">{{ translateKnown(mission.title) }}</h4>
         <p>{{ translateKnown(mission.question) }}</p>
         <div class="explorer__answers" role="group" :aria-label="t('Choose an answer')">
-          <UiButton v-for="(choice, index) in mission.choices" :key="choice" variant="action" size="compact" @click="answer(index)">{{ translateKnown(choice) }}</UiButton>
+          <UiButton v-for="choice in answers" :key="choice.label" variant="action" size="compact" @click="answer(choice)">{{ translateKnown(choice.label) }}</UiButton>
         </div>
         <p v-if="result" class="explorer__result" role="status">{{ result === 'correct' ? t('Correct! Discovery recorded.') : t('Try another answer.') }}</p>
         <UiButton v-if="result === 'correct'" variant="primary" size="compact" class="explorer__fly" @click="viewPlace">{{ t('View on globe') }}</UiButton>
-        <p v-if="flightError" role="status">{{ t('The globe is not ready yet. Try again.') }}</p>
+        <p v-if="flightError && result === 'correct'" role="status">{{ t('The globe is not ready yet. Try again.') }}</p>
       </div>
       <div class="explorer__profile">
         <p>{{ t('Discoveries') }} {{ profile.completed.length }} · {{ t('Daily streak') }} {{ streak }} · {{ t('Badges') }} {{ badgeCount }}</p>
@@ -88,7 +84,7 @@ onBeforeUnmount(() => {
 .explorer__content p, .explorer__question h4 { margin: 0; }
 .explorer__intro, .explorer__eyebrow, .explorer__storage { color: var(--text-secondary, #aebbc1); }
 .explorer__missions, .explorer__answers { display: flex; flex-wrap: wrap; gap: .4rem; }
-.explorer__missions button, .explorer__answers button { min-height: 2.2rem; padding: .4rem .65rem; font-size: .75rem; letter-spacing: normal; }
+.explorer__missions button, .explorer__answers button { min-height: 2.2rem; max-width: 100%; white-space: normal; overflow-wrap: anywhere; padding: .4rem .65rem; font-size: .75rem; letter-spacing: normal; }
 .explorer__question { display: grid; gap: .5rem; padding: .7rem; background: rgba(100, 180, 200, .08); border-radius: 6px; }
 .explorer__eyebrow { font-size: .72rem; }
 .explorer__question h4 { font-size: .95rem; }

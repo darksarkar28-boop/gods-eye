@@ -1,6 +1,7 @@
 import { computed, ref, shallowRef } from 'vue';
 import { defineStore } from 'pinia';
 import {
+  DAY_MS,
   MISSIONS,
   activeStreak,
   answerMission,
@@ -17,11 +18,11 @@ function readProfile() {
   try {
     const storage = globalThis.localStorage;
     if (!storage) return { profile: emptyProfile(), available: false };
+    const raw = storage.getItem(EXPLORER_STORAGE_KEY);
     return {
-      profile: normalizeProfile(
-        JSON.parse(storage.getItem(EXPLORER_STORAGE_KEY) || 'null'),
-      ),
+      profile: normalizeProfile(JSON.parse(raw || 'null')),
       available: true,
+      missing: raw === null,
     };
   } catch {
     return { profile: emptyProfile(), available: false };
@@ -59,9 +60,9 @@ export const useExplorerStore = defineStore('gev-explorer', () => {
   const streak = computed(() => activeStreak(profile.value, day.value));
   const dailyDone = computed(() => profile.value.lastDaily === day.value);
 
-  function refresh() {
+  function refresh(now = Date.now()) {
     const previous = day.value;
-    day.value = utcDay();
+    day.value = utcDay(now);
     if (selected.value === null && previous !== day.value) result.value = null;
   }
 
@@ -72,8 +73,20 @@ export const useExplorerStore = defineStore('gev-explorer', () => {
     result.value = null;
   }
 
-  function answer(choice) {
+  function answer(
+    choice,
+    displayedId = mission.value.id,
+    displayedDay = day.value,
+  ) {
     refresh();
+    // An index only has meaning for the question that rendered the button.
+    // Timer throttling and a click queued before Vue's next paint can both
+    // leave yesterday's controls on screen after midnight.
+    if (
+      displayedId !== mission.value.id ||
+      (selected.value === null && displayedDay !== day.value)
+    )
+      return false;
     const latest = readProfile();
     const current = mergeProfiles(profile.value, latest.profile);
     const next = answerMission(current, mission.value.id, choice, day.value);
@@ -96,15 +109,17 @@ export const useExplorerStore = defineStore('gev-explorer', () => {
       storageAvailable.value = false;
       return;
     }
-    if (event?.key === null || event?.newValue === null) {
-      profile.value = emptyProfile();
-      storageAvailable.value = true;
-      result.value = null;
-      return;
-    }
     const stored = readProfile();
     if (!stored.available) {
       storageAvailable.value = false;
+      return;
+    }
+    // A queued write can arrive after a clear, or a clear after a new write.
+    // Respect the current snapshot in both cases instead of reviving old data.
+    if (stored.missing || event.key === null || event.newValue === null) {
+      profile.value = stored.profile;
+      storageAvailable.value = true;
+      result.value = null;
       return;
     }
     const combined = mergeProfiles(profile.value, stored.profile);
@@ -112,6 +127,33 @@ export const useExplorerStore = defineStore('gev-explorer', () => {
     storageAvailable.value =
       JSON.stringify(combined) === JSON.stringify(stored.profile) ||
       writeProfile(combined);
+  }
+
+  // Welcome and Tools share one profile. Closing Welcome must not stop the
+  // remaining panel's clock or remove its cross-tab listener.
+  let surfaces = 0;
+  let midnight;
+  function scheduleDay() {
+    clearTimeout(midnight);
+    const now = Date.now();
+    refresh(now);
+    midnight = setTimeout(scheduleDay, (day.value + 1) * DAY_MS - now);
+  }
+
+  function attach() {
+    if (++surfaces === 1) {
+      scheduleDay();
+      window.addEventListener('storage', syncStorage);
+      window.addEventListener('pageshow', scheduleDay);
+      document.addEventListener('visibilitychange', scheduleDay);
+    }
+    return () => {
+      if (--surfaces) return;
+      clearTimeout(midnight);
+      window.removeEventListener('storage', syncStorage);
+      window.removeEventListener('pageshow', scheduleDay);
+      document.removeEventListener('visibilitychange', scheduleDay);
+    };
   }
 
   function connectFly(callback) {
@@ -122,6 +164,7 @@ export const useExplorerStore = defineStore('gev-explorer', () => {
   }
 
   function showOnGlobe() {
+    refresh();
     if (!flyTo || result.value !== 'correct') return false;
     try {
       return flyTo(mission.value.destination) !== false;
@@ -133,11 +176,13 @@ export const useExplorerStore = defineStore('gev-explorer', () => {
   return {
     profile,
     storageAvailable,
+    day,
     selected,
     mission,
     streak,
     dailyDone,
     result,
+    attach,
     refresh,
     select,
     answer,

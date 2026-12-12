@@ -248,3 +248,33 @@ test('a cross-site request can neither read nor release a live HLS lease', async
   );
   assert.equal((await call(segment, SAME_ORIGIN)).statusCode, 200);
 });
+
+test('standalone camera wall supports 16 distinct registered HLS feeds and releases their slots', async (t) => {
+  const cameras = Array.from({ length: 17 }, (_, i) => camera('wall-' + i));
+  const { call, health } = mountCctvProvider(t, {
+    cameraWall: true,
+    cameras,
+    fetch: async (url) =>
+      new Response(String(url).endsWith('.m3u8') ? PLAYLIST : 'abc'),
+  });
+  const playing = await Promise.all(
+    cameras.slice(0, 16).map(({ id }, i) => openPlaylist(call, id, lease(i))),
+  );
+  for (const path of playing)
+    assert.equal((await call(path, SAME_ORIGIN)).body, 'abc');
+  const refused = await call('/media/wall-16?lease=' + lease(16), SAME_ORIGIN);
+  assert.equal(refused.statusCode, 503);
+  assert.equal(await health('wall-16'), undefined);
+  for (let i = 0; i < 16; i++)
+    assert.equal(
+      (
+        await call(
+          '/media/wall-' + i + '?lease=' + lease(i),
+          SAME_ORIGIN,
+          'DELETE',
+        )
+      ).statusCode,
+      204,
+    );
+  await openPlaylist(call, 'wall-16', lease(16));
+});

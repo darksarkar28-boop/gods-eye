@@ -37,7 +37,7 @@ export function recordingResponse() {
   return { res, done };
 }
 
-export function mountCctvProvider(t, { cameras, fetch }) {
+export function mountCctvProvider(t, { cameras, fetch, cameraWall = false }) {
   const saved = {};
   for (const name of [
     'CCTV_SOURCES_JSON',
@@ -71,7 +71,7 @@ export function mountCctvProvider(t, { cameras, fetch }) {
   // The HLS puller binds fetch when cctvProxy() creates it, so mock first.
   globalThis.fetch = fetch;
   let handler;
-  cctvProxy().configureServer({
+  cctvProxy({ cameraWall }).configureServer({
     httpServer: { on: (_event, fn) => closers.push(fn) },
     middlewares: { use: (_route, fn) => (handler = fn) },
   });

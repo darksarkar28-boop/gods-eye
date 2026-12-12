@@ -42,6 +42,7 @@ export function standaloneConfig(
   return createBrowserViteConfig({
     plugins: [
       ...localProviderPlugins({
+        cameraWall: true,
         realtime: { tools },
         gemini: { tools },
         nominatimStorageDir,

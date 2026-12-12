@@ -894,18 +894,18 @@ alike, and exempts both from the rule that hides GEV's chrome.
 TOOLS (named Utilities until December 2026) is its own left-side panel,
 between Data Layers and Scenes, with its own rail item (`handyman`). It is a
 `RailPanel` that keeps its old id, `#utilities-panel`, in
-`src/ui/views/LayerPanelsView.vue`, in three sections headed as Data Layers'
+`src/ui/views/LayerPanelsView.vue`, in four sections headed as Data Layers'
 groups are: Vectors (Import, `GeoImport.vue`; Draw, `DrawControls.vue`; and
 the Directions layer row, which `LayerPanel` renders into
 `#utilities-toggles`), Imagery (the Recent Imagery row, rendered into
-`#tools-imagery-toggles`; it was under Data Layers ▸ Cameras) and Workflows
-(`WorkflowsSection.vue`). Draw and Import keep the ids they had in DISPLAY.
+`#tools-imagery-toggles`, previously under Data Layers ▸ Cameras), Workflows
+(`WorkflowsSection.vue`) and Live room (`LiveRoom.vue`). Draw and Import keep the ids they had in DISPLAY.
 Without those two lists (a host that omits the panel) Directions and Recent
 Imagery stay in Data Layers under Tools and Imagery headings. Radio stays in
 Data Layers under "Audio". Like the other side panels it follows the
 one-open-panel rule, remembers its state, and is not part of share links. It
 hides in clean view and recording. In Cockpit it stays with Directions alone,
-as Data Layers does; Draw, Import and Workflows hide there, and opening Tools
+as Data Layers does; Draw, Import, Workflows and Live room hide there, and opening Tools
 folds the Cockpit context rail away as Data Layers does (and Contact
 expanding closes it). Voice `show_data_layers_menu` for Directions opens
 Tools, the panel that holds its row, and `set_panel_open` reaches it as
@@ -995,6 +995,60 @@ typed chat use `run_workflow` (`src/voice/workflowActions.js`): a workflow by
 id or name on a named place (a city or region as its area, a landmark or
 coordinates as a point), a spot or here, answered with the run's summary once
 it ends; it does not move the camera.
+
+### Live rooms
+
+Under **Tools → Live room**, choose **Start room**, copy the code and
+share it privately. On the same server, paste it in **Room code** and
+choose **Join room**. A room holds 50 people including its creator. Anyone
+with the code can see and edit the room, even after the creator leaves.
+The code is a temporary invitation. The final disconnect deletes the room.
+
+- Move over the globe to show a numbered pointer. Each person controls their
+  own camera. The other pointers follow their geographic positions as the
+  view moves and disappear on pointer exit, blur or disconnect.
+- Use Draw as usual. New hand-drawn shapes, names, colours, visibility,
+  removal and undo are shared. New public cards and saved views appear in
+  Context → Pinned. Each browser opens card references from its own data.
+  Existing drawings and pins stay private, as do imports, local receiver
+  pins, media, provider credentials and layer settings.
+- The creator supplies the initial visibility of registered shareable layers.
+  Explicit switches sync through the layer manager. Automatic Smart Layers
+  pause during the session. Local permissions, availability and provider
+  keys still apply. **Leave room** removes the temporary drawings and pins
+  from your screen and restores switches changed by others. Your own layer
+  choices remain. A dropped connection ends participation too. Rejoin using
+  the code while someone else is connected.
+
+The standalone dev and preview servers mount `/api/rooms` on the app's
+WebSocket origin. The client opens a socket only on Start or Join. For a
+hosted deployment, build the frontend with the full install. Keep the
+room service and its imported source files on the Node host. A runtime
+install with `npm ci --omit=dev` includes `ws`. Attach `attachLiveRooms` from
+`server/standalone/liveRooms.js` to the HTTP server, configure `allowedHosts`
+and call the returned stop function before shutting down the server.
+Serve the site over HTTPS, preserve Host and Origin and forward WebSocket
+upgrades to one room process. Per-browser affinity alone cannot join two
+participants assigned to different workers. Restarting the service ends
+all sessions and invalidates every code.
+Static assets alone cannot host rooms. State lives in memory, with limits
+of 120 active drawings and 120 pins per room, 4,096 keys including removed
+objects and layers, 64 rooms and 500 sockets per process. The local board's
+120-mark limit includes private marks. Room codes are random 128-bit values
+sent inside the connection. The server validates every write, orders changes
+and sends a snapshot to new members. Each object has an independent revision.
+The latest server-ordered edit to an active object wins. Removing a drawing
+or pin permanently retires its room key. A delayed edit receives the original
+deletion and cannot restore it. Explicit Undo creates a new key owned by the
+person restoring the item, even if the original was drawn by someone else.
+Each restored object therefore uses a new slot in the 4,096-key budget.
+
+Run `npm run build` then `node scripts/qa-live-rooms.mjs --check-latency` for
+the two-browser check with offline imagery. The script starts and stops its
+own preview. The flag checks every measured pointer, drawing rename and layer
+update against the local target of less than 150 ms. Without the flag the
+same interaction checks run and report timings without a performance gate.
+The socket capacity, isolation and concurrency tests run in `npm test`.
 
 ## The Visual panel
 

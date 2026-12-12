@@ -685,6 +685,23 @@ test('a move carries its pick-buffer position, sensor-corrected as a click is', 
   assert.deepEqual([seen[0].endPosition.x, seen[0].endPosition.y], [300, 50]);
 });
 
+test('a move observer can run before expensive hover picks and still detach', (t) => {
+  const h = harness();
+  t.after(() => h.input.destroy());
+  const order = [];
+  h.input.onPointer('move', () => order.push('hover'));
+  const stop = h.input.onPointer('move', () => order.push('sample'), {
+    beforeHover: true,
+  });
+  h.input.onPointer('move', () => order.push('other'));
+  const move = () =>
+    h.handler.fire(TYPES.MOUSE_MOVE, { endPosition: { x: 12, y: 20 } });
+  move();
+  stop();
+  move();
+  assert.deepEqual(order, ['sample', 'hover', 'other', 'hover', 'other']);
+});
+
 test('a move with a modifier held reaches only the subscribers that asked for one', (t) => {
   const h = harness();
   t.after(() => h.input.destroy());

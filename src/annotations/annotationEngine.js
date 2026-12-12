@@ -1,6 +1,7 @@
 import { isUnavailableCapability } from '../sources/capability.js';
 import { defaultGeospatial } from '../search/defaults.js';
 import { cameraOf, findCamera, findQuery } from '../render/rendererOf.js';
+import { heightsOf } from '../queries/heights.js';
 import { fromDegrees } from '../geo/ellipsoid.js';
 import { sphereFromPoints } from '../geo/sphere.js';
 import { distance, toRadians, wrapLongitude } from '../geo/vector.js';
@@ -138,6 +139,7 @@ export function createAnnotationEngine({
   /** @type {Map<string, object>} live annotations keyed by id */
   const annotations = new Map();
   let destroyed = false;
+  let liveDrawing = false;
   let selectedId = null;
   let undoSnapshot = null;
   let tickHandle = null;
@@ -423,6 +425,8 @@ export function createAnnotationEngine({
    * @param {boolean} [opts.clearPrevious]
    * @param {boolean} [opts.persist]  Keep until cleared (default true).
    * @param {boolean} [opts.flyTo]    Frame the first resolved annotation.
+   * @param {string} [opts.roomKey] Remote drawing identity. Keep the receiver's camera still.
+   * @param {boolean} [opts.hidden] Initial visibility for a remote drawing.
    * @param {AbortSignal} [opts.signal] Caller lifetime for this mutation.
    * @param {() => boolean} [opts.isCurrent] Whether the caller still owns the board mutation.
    * @param {string} [opts.owner] Marks that belong to a feature, not to the
@@ -561,6 +565,12 @@ export function createAnnotationEngine({
             continue;
           }
           const anno = buildAnnotation(spec, resolved, persist, owner);
+          if (anno.manual && liveDrawing && anno.origin !== 'area')
+            anno.liveDrawing = true;
+          if (anno.manual && opts.roomKey) {
+            anno.roomKey = opts.roomKey;
+            anno.hidden = Boolean(opts.hidden);
+          }
           // De-dup: the voice model re-narrates the same places across turns, and
           // annotations now accumulate by default — so without this, "Presidio" / "Marina"
           // pile up into duplicate stacked labels. A live mark that is semantically the SAME
@@ -931,7 +941,7 @@ export function createAnnotationEngine({
       notifyChange();
     }
     if (opts.flyTo && firstAnchor) frameAnnotation(firstAnchor);
-    else if (ids.length && !owner) ensureMarksVisible(ids);
+    else if (ids.length && !owner && !opts.roomKey) ensureMarksVisible(ids);
 
     const drawn = results.filter((r) => r.ok).length;
     return {
@@ -958,7 +968,13 @@ export function createAnnotationEngine({
     const type = normalizeType(spec?.type);
     // MANUAL geometry (drawTool.js): the person clicked the vertices, so there is
     // nothing to resolve. Same record shapes as a resolved spec, source 'manual'.
-    if (isManualSpec(spec, type)) return resolveManualSpec(spec, type, viewer);
+    if (isManualSpec(spec, type))
+      return resolveManualSpec(
+        spec,
+        type,
+        viewer,
+        liveDrawing && spec.origin !== 'area',
+      );
     if (type === 'route') {
       const points = Array.isArray(spec.points) ? spec.points : [];
       if (points.length < 2)
@@ -1922,6 +1938,7 @@ export function createAnnotationEngine({
   function restyle(id, { name, color } = {}) {
     const anno = annotations.get(id);
     if (!anno?.manual) return false;
+    const oldColor = anno.color;
     if (name !== undefined) {
       anno.name = cleanLabel(name) || null;
       anno.label =
@@ -1932,9 +1949,19 @@ export function createAnnotationEngine({
             : anno.name;
     }
     if (color !== undefined && COLORS.has(color)) anno.color = color;
-    renderer.remove(anno);
     try {
-      renderer.add(anno);
+      // A shared route's caption can change many times while its draped
+      // geometry stays identical. Avoid rebuilding it on every keystroke.
+      const renamed =
+        anno.liveDrawing &&
+        anno.type === 'route' &&
+        name !== undefined &&
+        anno.color === oldColor &&
+        renderer.renameRoute?.(anno);
+      if (!renamed) {
+        renderer.remove(anno);
+        renderer.add(anno);
+      }
     } catch (error) {
       rollbackRendererState(anno);
       annotations.delete(id);
@@ -2130,6 +2157,17 @@ export function createAnnotationEngine({
     undoClear,
     clearUndo,
     undoCount: () => undoSnapshot?.length ?? 0,
+    setLiveDrawing(active) {
+      liveDrawing = active;
+    },
+    undoIds: () => undoSnapshot?.map((mark) => mark.id) ?? [],
+    // A temporary session ending must not discard unrelated local undo entries.
+    forgetUndo(predicate) {
+      if (!undoSnapshot?.some(predicate)) return;
+      undoSnapshot = undoSnapshot.filter((mark) => !predicate(mark));
+      if (!undoSnapshot.length) undoSnapshot = null;
+      notifyChange();
+    },
     select,
     deselect,
     getSelectedId: () => selectedId,
@@ -2686,7 +2724,13 @@ function manualPairs(list) {
  * (not synthesized) outline so it drapes solid; a line is a `route` with mode
  * 'manual', its length as distance and no travel time; a pin is a point.
  */
-function resolveManualSpec(spec, type, viewer) {
+function resolveManualSpec(spec, type, viewer, live) {
+  // A GPU depth read can block the browser for seconds on software WebGL.
+  // Shared annotations use already loaded terrain, including on first insert.
+  const heightAt = (lon, lat) =>
+    live
+      ? (heightsOf(viewer).now({ lon, lat }, { against: 'terrain' }) ?? 0)
+      : sampleGroundHeight(viewer, lon, lat);
   if (type === 'route') {
     // height 0 is a placeholder, not a placement: the world renderer draws a
     // route with clampToGround + CESIUM_3D_TILE classification, so the line is
@@ -2727,7 +2771,7 @@ function resolveManualSpec(spec, type, viewer) {
     return {
       lon,
       lat,
-      height: sampleGroundHeight(viewer, lon, lat),
+      height: heightAt(lon, lat),
       ring,
       ...(polygons ? { polygons } : {}),
       footprintKind: 'area',
@@ -2742,7 +2786,7 @@ function resolveManualSpec(spec, type, viewer) {
   return {
     lon,
     lat,
-    height: sampleGroundHeight(viewer, lon, lat),
+    height: heightAt(lon, lat),
     ring: null,
     source: 'manual',
   };

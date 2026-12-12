@@ -489,6 +489,10 @@ export function createCesiumQuery({
       }
     },
     isOccluded(position) {
+      // Only the globe has an ellipsoid horizon. In Columbus view the eye is
+      // in projected coordinates, while labels still supply Earth-fixed points.
+      const mode = scene.mode ?? scene.frameState?.mode;
+      if (mode != null && mode !== Cesium.SceneMode.SCENE3D) return false;
       // One occluder per eye and ellipsoid, and one scratch point, so a
       // per-frame pass over many labels allocates nothing.
       const ellipsoid = scene.globe?.ellipsoid ?? Cesium.Ellipsoid.WGS84;

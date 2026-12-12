@@ -104,6 +104,38 @@ test('a viewer of its own, with no renderer bound, is queried through a built po
   other.dispose();
 });
 
+test('projected views keep ground labels visible and restore globe occlusion on return', () => {
+  const viewer = fakeViewer();
+  const { scene } = viewer;
+  const query = queryOf(viewer);
+  const ground = Cesium.Cartesian3.fromRadians(0, 0.6);
+  const opposite = Cesium.Cartesian3.negate(ground, new Cesium.Cartesian3());
+  const eye = Cesium.Cartesian3.fromRadians(0, 0.6, 40000);
+  scene.mode = Cesium.SceneMode.SCENE3D;
+  scene.camera.positionWC = eye;
+  assert.equal(query.isOccluded(ground), false);
+  assert.equal(query.isOccluded(opposite), true);
+
+  const map = new Cesium.GeographicProjection().project(
+    new Cesium.Cartographic(0, 0.6, 40000),
+  );
+  scene.camera.positionWC = new Cesium.Cartesian3(map.z, map.x, map.y);
+  for (const mode of [
+    Cesium.SceneMode.COLUMBUS_VIEW,
+    Cesium.SceneMode.SCENE2D,
+    Cesium.SceneMode.MORPHING,
+  ]) {
+    scene.mode = mode;
+    assert.equal(query.isOccluded(ground), false, 'directly under the camera');
+    assert.equal(query.isOccluded(opposite), false, 'no globe horizon');
+  }
+
+  scene.mode = Cesium.SceneMode.SCENE3D;
+  scene.camera.positionWC = eye;
+  assert.equal(query.isOccluded(ground), false);
+  assert.equal(query.isOccluded(opposite), true);
+});
+
 test('terrain heights answer without depth textures; the drawn surface does not', () => {
   const viewer = fakeViewer();
   viewer.scene.sampleHeightSupported = false;

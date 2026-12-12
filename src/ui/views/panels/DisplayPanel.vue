@@ -280,18 +280,17 @@ const allocationOptions = computed(() => [
     <div class="pp-slider-row visible">
       <UiSegmented class="pp-mode-seg" item-class="pp-mode-btn" keyboard="radio" :label="t('Quality')" aria-describedby="quality-hint" :options="qualityOptions" :model-value="quality.preset" :disabled="!quality.available" @update:model-value="act('setQualityPreset', $event)" />
     </div>
-    <div v-if="performance && performance.mode25dSupported" class="pp-slider-row visible" id="mode-25d-row">
-      <UiButton class="pp-toggle-btn" id="mode-25d-toggle" :pressed="performance.mode25d" pressed-class="active" @click="act('setMode25d', !performance.mode25d)" :title="t('Lightweight 2.5D Columbus View fallback for low-end laptop GPUs')">
+    <template v-if="performance && performance.mode25dSupported">
+      <UiButton class="pp-toggle-btn" id="mode-25d-toggle" :pressed="performance.mode25d" :aria-describedby="performance.mode25d ? 'mode-25d-hint' : undefined" pressed-class="active" @click="act('setMode25d', !performance.mode25d)" :title="t('Lightweight 2.5D Columbus View fallback for low-end laptop GPUs')">
         <UiIcon class="pp-icon" name="map" :size="null" />
         <span class="pp-label">{{ t('2.5D Fallback') }}</span>
       </UiButton>
-    </div>
-    <div v-if="performance && performance.dynamicScalingSupported" class="pp-slider-row visible" id="dynamic-scaling-row">
-      <UiButton class="pp-toggle-btn" id="dynamic-scaling-toggle" :pressed="performance.dynamicScaling" pressed-class="active" @click="act('setDynamicScaling', !performance.dynamicScaling)" :title="t('Automatically scale 3D tile resolution to hold 60 FPS during panning and zooming')">
-        <UiIcon class="pp-icon" name="tune" :size="null" />
-        <span class="pp-label">{{ t('Dynamic 60 FPS Scaling') }}</span>
-      </UiButton>
-    </div>
+      <p v-if="performance.mode25d" id="mode-25d-hint" role="status">{{ t('Turn off 2.5D to use tools that require the 3D globe.') }}</p>
+    </template>
+    <UiButton v-if="performance && performance.dynamicScalingSupported" class="pp-toggle-btn" id="dynamic-scaling-toggle" :pressed="performance.dynamicScaling" pressed-class="active" @click="act('setDynamicScaling', !performance.dynamicScaling)" :title="t('Automatically scale 3D tile resolution to hold 60 FPS during panning and zooming')">
+      <UiIcon class="pp-icon" name="tune" :size="null" />
+      <span class="pp-label">{{ t('Dynamic 60 FPS Scaling') }}</span>
+    </UiButton>
   </div>
   <!-- Frame rate: the most frames a second the globe draws. -->
   <div v-if="frameRate" class="pp-toggle-group" id="frame-rate-group">

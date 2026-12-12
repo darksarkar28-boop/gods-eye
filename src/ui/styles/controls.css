@@ -211,6 +211,10 @@ html:not([lang='en']):not(:lang(zh)):not(:lang(ja))
   pointer-events: none;
 }
 
+#loading-screen.fast-start {
+  transition-duration: 0.12s;
+}
+
 .loader-content {
   text-align: center;
 }

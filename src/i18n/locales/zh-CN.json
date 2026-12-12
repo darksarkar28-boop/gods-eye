@@ -3396,6 +3396,7 @@
   "Pull back over the Atlantic": "在大西洋上空拉远",
   "Punk": "朋克",
   "Quality": "画质",
+  "Turn off 2.5D to use tools that require the 3D globe.": "关闭 2.5D 即可使用需要三维地球的工具。",
   "2.5D Fallback": "2.5D 备用模式",
   "Automatically scale 3D tile resolution to hold 60 FPS during panning and zooming": "在平移和缩放时自动调整三维瓦片分辨率，以每秒 60 帧为目标",
   "Display quality|Low": "低画质",

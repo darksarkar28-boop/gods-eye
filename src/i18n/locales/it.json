@@ -3602,6 +3602,7 @@
   "Pull back over the Atlantic": "Allontanarsi sopra l'Atlantico",
   "Punk": "Punk",
   "Quality": "Qualità",
+  "Turn off 2.5D to use tools that require the 3D globe.": "Disattiva la vista 2,5D per usare gli strumenti che richiedono il globo 3D.",
   "2.5D Fallback": "Modalità alternativa 2,5D",
   "Automatically scale 3D tile resolution to hold 60 FPS during panning and zooming": "Regola la risoluzione dei tasselli 3D per puntare a 60 FPS durante spostamenti e zoom",
   "Display quality|Low": "Bassa",

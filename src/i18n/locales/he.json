@@ -3602,6 +3602,7 @@
   "Pull back over the Atlantic": "התרחקות מעל האוקיינוס האטלנטי",
   "Punk": "פאנק רוק",
   "Quality": "איכות",
+  "Turn off 2.5D to use tools that require the 3D globe.": "כדי להשתמש בכלים שדורשים גלובוס תלת־ממדי, יש לכבות את מצב 2.5D.",
   "2.5D Fallback": "מצב חלופי ב־2.5 ממדים",
   "Automatically scale 3D tile resolution to hold 60 FPS during panning and zooming": "התאמת רזולוציית אריחי התלת־ממד בעת הזזה והגדלה ליעד של 60 תמונות בשנייה",
   "Display quality|Low": "נמוכה",

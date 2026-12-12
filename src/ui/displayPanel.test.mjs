@@ -11,6 +11,8 @@ import DrawControls from './views/panels/DrawControls.vue';
 import GeoImport from './views/panels/GeoImport.vue';
 import { AircraftDisplay } from './aircraftDisplay.js';
 import { VisualSettings } from './visualSettings.js';
+import { createViewQuality } from '../viewQuality.js';
+import { memoryStorage } from '../testSupport/memoryStorage.mjs';
 import { initGeoFileImport } from './geoFileImport.js';
 import { CockpitDisplayPortal } from './cockpitDisplayPortal.js';
 // Core's classes on an element, without the kit's `ui-` classes.
@@ -888,6 +890,70 @@ test('a group added to Effects shows its toggles, notes and sliders, and goes', 
   store.publishGroup('conditions', null);
   await nextTick();
   assert.equal($('conditions-group'), null, 'gone once removed');
+});
+
+test('the low-end controls follow the renderer and restore both explicit opt-outs', async (t) => {
+  const { store, $ } = fixture(t);
+  const storage = memoryStorage();
+  const applied = [];
+  const listeners = new Set();
+  const quality = {
+    probe: () => ({
+      device: { backend: 'webgl2', gpuRenderer: 'SwiftShader' },
+      knobs: [
+        { key: 'mode25d', default: false },
+        { key: 'tiles3dDetail' },
+        { key: 'terrainDetail' },
+      ],
+    }),
+    set(patch) {
+      applied.push(patch);
+      return [];
+    },
+    signals: {
+      on(name, fn) {
+        assert.equal(name, 'frame');
+        listeners.add(fn);
+        return () => listeners.delete(fn);
+      },
+    },
+  };
+  const start = () => createViewQuality({ store, storage, quality });
+  let view = start();
+  t.after(() => view.destroy());
+  await nextTick();
+  assert.equal($('quality-hint').textContent.trim(), 'Auto · Low');
+  assert.equal($('mode-25d-toggle').getAttribute('aria-pressed'), 'true');
+  assert.equal(
+    $('mode-25d-toggle').getAttribute('aria-describedby'),
+    $('mode-25d-hint').id,
+  );
+  assert.deepEqual(applied.at(-1), { mode25d: true });
+  for (let i = 0; i < 4; i++) {
+    for (const fn of listeners) fn({ cpuMs: 4, gpuMs: 32 });
+  }
+  assert.ok(applied.at(-1).tiles3dDetail < 0.25);
+  assert.ok(applied.at(-1).terrainDetail < 0.3);
+  $('dynamic-scaling-toggle').click();
+  assert.deepEqual(applied.at(-1), { tiles3dDetail: 0.25, terrainDetail: 0.3 });
+  $('mode-25d-toggle').click();
+  await nextTick();
+  assert.deepEqual(applied.at(-1), { mode25d: false });
+  assert.equal($('mode-25d-hint'), null);
+  view.destroy();
+  assert.equal(listeners.size, 0);
+  applied.length = 0;
+  view = start();
+  await nextTick();
+  assert.equal($('mode-25d-toggle').getAttribute('aria-pressed'), 'false');
+  assert.equal(
+    $('dynamic-scaling-toggle').getAttribute('aria-pressed'),
+    'false',
+  );
+  assert.equal(
+    applied.some((patch) => 'mode25d' in patch),
+    false,
+  );
 });
 
 test('the Quality group shows the Auto tier, changes presets, and disables unavailable choices', async (t) => {

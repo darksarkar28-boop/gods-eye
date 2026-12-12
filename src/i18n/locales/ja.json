@@ -3396,6 +3396,7 @@
   "Pull back over the Atlantic": "大西洋上空で引きの視点へ",
   "Punk": "パンク",
   "Quality": "画質",
+  "Turn off 2.5D to use tools that require the 3D globe.": "3D 地球儀が必要なツールを使うには、2.5D をオフにしてください。",
   "2.5D Fallback": "2.5D 代替表示",
   "Automatically scale 3D tile resolution to hold 60 FPS during panning and zooming": "移動やズーム中に 60 FPS を目標に 3D タイルの解像度を自動調整",
   "Display quality|Low": "低画質",

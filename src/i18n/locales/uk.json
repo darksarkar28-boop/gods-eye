@@ -3705,6 +3705,7 @@
   "Pull back over the Atlantic": "Віддалення над Атлантикою",
   "Punk": "Панк",
   "Quality": "Якість",
+  "Turn off 2.5D to use tools that require the 3D globe.": "Вимкніть режим 2,5D, щоб користуватися інструментами, які потребують 3D-глобуса.",
   "2.5D Fallback": "Резервний режим 2,5D",
   "Automatically scale 3D tile resolution to hold 60 FPS during panning and zooming": "Змінювати роздільність 3D-плиток під час переміщення й масштабування для досягнення 60 кадрів/с",
   "Display quality|Low": "Низька",

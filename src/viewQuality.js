@@ -52,7 +52,7 @@ const isPreset = (value) =>
  */
 export function createViewQuality({ quality, store, storage }) {
   let preset = 'auto';
-  let mode25d = false;
+  let savedMode25d;
   let dynamicScaling = true;
   try {
     storage ??= globalThis.localStorage;
@@ -60,7 +60,7 @@ export function createViewQuality({ quality, store, storage }) {
     if (isPreset(saved)) preset = saved;
     const saved25d = storage?.getItem(MODE_25D_KEY);
     if (saved25d === 'true' || saved25d === 'false') {
-      mode25d = saved25d === 'true';
+      savedMode25d = saved25d === 'true';
     }
     const savedDyn = storage?.getItem(DYNAMIC_SCALE_KEY);
     if (savedDyn === 'true' || savedDyn === 'false') {
@@ -82,22 +82,18 @@ export function createViewQuality({ quality, store, storage }) {
   const dpr = browser?.devicePixelRatio ?? globalThis.devicePixelRatio;
   const nativeDpr = Number.isFinite(dpr) && dpr > 0 ? dpr : 1;
   const knobs = probe?.knobs ?? quality?.knobs?.();
-  const mode25dSupported = Array.isArray(knobs)
-    ? knobs.some((item) => item.key === 'mode25d')
-    : false;
-  const dynamicScalingSupported = typeof quality?.signals?.on === 'function';
   let available = typeof quality?.set === 'function';
-
-  // Auto-enable 2.5D fallback on software/WebGL1 hardware if user hasn't explicitly saved a preference.
-  let hasExplicit25d = false;
-  try {
-    hasExplicit25d = ['true', 'false'].includes(storage?.getItem(MODE_25D_KEY));
-  } catch {
-    hasExplicit25d = false;
-  }
-  if (!hasExplicit25d && mode25dSupported && hardware.recommended25d) {
-    mode25d = true;
-  }
+  const modeKnob = knobs?.find((item) => item.key === 'mode25d');
+  let mode25dSupported = available && Boolean(modeKnob);
+  let mode25d = modeKnob?.default === true;
+  const hasTiming = typeof quality?.signals?.on === 'function';
+  const dynamicScalingSupported =
+    available &&
+    hasTiming &&
+    (!knobs ||
+      knobs.some(
+        ({ key }) => key === 'tiles3dDetail' || key === 'terrainDetail',
+      ));
 
   let scaler = null;
 
@@ -144,7 +140,7 @@ export function createViewQuality({ quality, store, storage }) {
     publishPerf();
   }
 
-  if (dynamicScalingSupported && available) {
+  if (dynamicScalingSupported) {
     scaler = createDynamicTileScaler({
       quality,
       enabled: dynamicScaling,
@@ -152,7 +148,7 @@ export function createViewQuality({ quality, store, storage }) {
     });
   }
 
-  const offFrameTiming = dynamicScalingSupported
+  const offFrameTiming = hasTiming
     ? quality.signals.on('frame', (signal) => {
         const frameMs = Math.max(
           Number(signal?.cpuMs) || 0,
@@ -162,10 +158,17 @@ export function createViewQuality({ quality, store, storage }) {
       })
     : () => {};
 
-  function applyMode25d() {
-    if (!mode25dSupported || !available) return;
-    quality.set({ mode25d });
+  function applyMode25d(next) {
+    if (!mode25dSupported || next === mode25d) return false;
+    const ignored = quality.set({ mode25d: next }) ?? [];
+    if (ignored.includes('mode25d')) {
+      mode25dSupported = false;
+      publishPerf();
+      return false;
+    }
+    mode25d = next;
     publishPerf();
+    return true;
   }
 
   const token = store.connect({
@@ -180,10 +183,7 @@ export function createViewQuality({ quality, store, storage }) {
       }
     },
     setMode25d(next) {
-      const flag = Boolean(next);
-      if (!mode25dSupported || !available || flag === mode25d) return;
-      mode25d = flag;
-      applyMode25d();
+      if (!applyMode25d(Boolean(next))) return;
       try {
         storage?.setItem(MODE_25D_KEY, String(mode25d));
       } catch {
@@ -205,9 +205,15 @@ export function createViewQuality({ quality, store, storage }) {
   });
 
   apply();
-  if (mode25d && mode25dSupported && available) applyMode25d();
+  applyMode25d(savedMode25d ?? hardware.recommended25d);
 
   return {
+    // Decide once at boot. A capable integrated GPU can skip the globe
+    // fly-in without lowering its steady-state graphics quality.
+    fastStart:
+      mode25d ||
+      preset === 'low' ||
+      (preset === 'auto' && (hardware.lowEndGpu || hardware.integratedGpu)),
     destroy() {
       offFrameTiming?.();
       scaler?.destroy();

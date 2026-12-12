@@ -10,8 +10,10 @@
 const SOFTWARE_GPU_RE =
   /swiftshader|llvmpipe|softpipe|microsoft basic render|software adapter|mesa offscreen/i;
 
-const INTEGRATED_LOW_GPU_RE =
-  /intel(?:\(r\))?\s+(?:hd|uhd|iris|gma)\s+graphics|mali-[4t]|adreno\s*\(tm\)\s*[345]\d\d|powervr|apple a(?:9|10|11)\b|radeon\s+r[2345]\b/i;
+const INTEGRATED_GPU_RE =
+  /\bintel(?:\(r\))?\s+(?:hd|uhd|gma|iris(?:\(r\))?(?:\s+(?:xe|plus|pro))?)\s+graphics\b|\bradeon(?:\(tm\))?\s+(?:(?:[678]\d0m|vega\s+\d+)\s+)?graphics\b/i;
+const OTHER_LOW_GPU_RE =
+  /mali-[4t]|adreno\s*\(tm\)\s*[345]\d\d|powervr|apple a(?:9|10|11)\b|radeon\s+r[2345]\b/i;
 
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
 
@@ -28,6 +30,7 @@ const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
  * @returns {{
  *   tier: 'low'|'balanced'|'high',
  *   lowEndGpu: boolean,
+ *   integratedGpu: boolean,
  *   recommendedPreset: 'low'|'balanced'|'high',
  *   recommended25d: boolean,
  *   reasons: string[],
@@ -58,16 +61,18 @@ export function detectHardwareTier(probe) {
   const hasCores = Number.isFinite(cores) && cores > 0;
   if (hasCores && cores <= 2) reasons.push('low-cpu-cores');
 
-  const isIntegrated = Boolean(
-    renderer && INTEGRATED_LOW_GPU_RE.test(renderer),
-  );
-  if (isIntegrated && ((hasMem && mem <= 4) || (hasCores && cores <= 4))) {
+  const integratedGpu = INTEGRATED_GPU_RE.test(renderer);
+  if (
+    (integratedGpu || OTHER_LOW_GPU_RE.test(renderer)) &&
+    ((hasMem && mem <= 4) || (hasCores && cores <= 4))
+  ) {
     reasons.push('constrained-integrated-gpu');
   }
 
   if (reasons.length > 0) {
     return {
       tier: 'low',
+      integratedGpu,
       lowEndGpu: true,
       recommendedPreset: 'low',
       recommended25d: isSoftware || device.backend === 'webgl1',
@@ -79,6 +84,7 @@ export function detectHardwareTier(probe) {
   if (highCapable) {
     return {
       tier: 'high',
+      integratedGpu,
       lowEndGpu: false,
       recommendedPreset: 'high',
       recommended25d: false,
@@ -88,6 +94,7 @@ export function detectHardwareTier(probe) {
 
   return {
     tier: 'balanced',
+    integratedGpu,
     lowEndGpu: false,
     recommendedPreset: 'balanced',
     recommended25d: false,

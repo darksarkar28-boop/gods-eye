@@ -206,12 +206,29 @@ it is until the next move. A voice turn requested while the camera is tracked is
 judged by the pose voice's release of the follow camera will leave, before that
 release, so a refused turn keeps the tracking.
 
-## 3D-only globe
+## Globe and 2.5D fallback
 
-The app draws only the 3D globe: the renderer it draws through has no 2D or
-Columbus view. Voice tilt, in-place turns and the move-end recovery above are
-written for that globe alone and carry no check for the other scene modes,
-in which (Cesium's 2D and Columbus views) they would do nothing.
+In the Visual panel, Auto selects a quality preset from local hardware
+capabilities. Low, 2.5D, and Auto on recognized integrated GPUs skip the
+opening pause and camera flight after the initial view has been restored.
+Low limits background rendering to 30 FPS while a continuous
+render is held. Dragging or zooming restores the user's frame rate cap.
+Dynamic scaling adjusts terrain and 3D tile detail using measured frame
+times. Turning scaling off restores the selected preset's detail.
+
+Renderers that support switching views offer **2.5D Fallback**. This starts
+in Cesium's projected Columbus view on software renderers and WebGL 1 unless
+the user has saved a preference. Turn it off to return to the globe for
+3D-only operations such as voice tilt and in-place turns. The view and
+scaling switches are saved independently of the quality preset. Projected
+views skip the globe horizon test for labels and other screen overlays.
+
+To measure startup and camera movement on a laptop, run `npm run build`
+and then `node scripts/qa-low-end-gpu.mjs`. Check that the reported renderer
+is the intended GPU. Compare fresh launches with the same browser, display,
+layers and data. The script measures navigation to loading cover dismissal,
+then counts rendered frames during real pointer drags and wheel zooms.
+The optional `--offline --headless` fixture is for functional checks only.
 
 ## Analyst region names
 
@@ -6559,7 +6576,9 @@ the browser's time zone, looking straight down. It falls back to a preferred
 language's region, then to the default start view. The lookup runs in the
 browser (`src/homeCountry.js` and `src/data/homeCountries.js`).
 
-Once the startup restore settles and at least one second has passed, the
+Low, 2.5D and Auto on recognized integrated GPUs reveal the restored view
+with a short fade and skip the opening. For the standard opening, once
+the startup restore settles and at least one second has passed, the
 loading text fades and the logo glides to the centre. The eye grows past the
 screen edges as the drawn planet in its pupil gives way to the globe. The
 globe grows to whole-planet size and turns once west to east, stopping over

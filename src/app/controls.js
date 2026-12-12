@@ -112,5 +112,9 @@ export function createApplicationControls({
     ? t('Restoring shared view...')
     : t('Loading');
 
-  return { styleManager, cockpitCloudEffects };
+  return {
+    styleManager,
+    cockpitCloudEffects,
+    fastStart: viewQuality.fastStart,
+  };
 }

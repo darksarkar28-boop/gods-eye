@@ -404,7 +404,15 @@ export function createApplicationTools({
     });
   }
   if (startChrome)
-    defer(startChrome({ loadingScreen, styleManager, dataManager, signal }));
+    defer(
+      startChrome({
+        loadingScreen,
+        styleManager,
+        dataManager,
+        signal,
+        fastStart: controls.fastStart,
+      }),
+    );
   // Idle render governor: the loop draws on demand whenever nothing animates
   // per frame. It goes idle only now, after every module above has had its
   // chance to hold.

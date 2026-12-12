@@ -13,6 +13,7 @@ export function startApplicationChrome({
   initializeWelcome = initFirstRunExperience,
   initializeSettings,
   playOpening = null,
+  fastStart = false,
 }) {
   let disposed = false;
   let firstRun;
@@ -22,7 +23,10 @@ export function startApplicationChrome({
   const minimumDelay = new Promise((resolve) => {
     resolveDelay = resolve;
   });
-  const delayTimer = setTimeout(resolveDelay, 1000);
+  // Keep restoration in the critical path. Low-end starts can drop the
+  // decorative pause and flight without racing navigation or welcome UI.
+  const delayTimer = fastStart ? null : setTimeout(resolveDelay, 1000);
+  if (fastStart) resolveDelay();
   // A navigation stamped after this (a search, a posted view, a later link)
   // owns the camera: the opening must not take it back.
   const generationAtStart = styleManager._navigationGeneration;
@@ -58,6 +62,7 @@ export function startApplicationChrome({
         Number.isFinite(generation) &&
         styleManager._navigationGeneration !== generation;
       const wanted =
+        !fastStart &&
         !!playOpening &&
         !navigatedSince &&
         !shareLink?.rejectedShareCode &&
@@ -91,6 +96,7 @@ export function startApplicationChrome({
         return;
       }
       if (wanted) release();
+      if (fastStart) loadingScreen.classList.add('fast-start');
       loadingScreen.classList.add('hidden');
       revealAfterCover();
     });

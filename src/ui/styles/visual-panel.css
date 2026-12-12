@@ -243,6 +243,15 @@
   margin-inline-start: auto;
 }
 
+#quality-group #mode-25d-hint {
+  margin: 0;
+  padding: 0 12px 8px;
+  color: rgba(236, 244, 248, 0.9);
+  font-size: 0.75rem;
+  line-height: 1.4;
+  white-space: normal;
+}
+
 /* Settings inside a card: separated by hairlines, no boxes of their own. */
 :root #pp-toggles .pp-toggle-group .pp-slider-row.visible,
 :root

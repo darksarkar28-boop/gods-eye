@@ -71,6 +71,9 @@ export const useDisplayStore = defineStore('gev-display', () => {
    */
   const [frameRate, publishFrameRate] = presented();
 
+  /** Low-end GPU mode, dynamic tile scaling, and 2.5D fallback status (Y1-14). */
+  const [performance, publishPerformance] = presented();
+
   /** Graphics quality: the selected preset, its resolved tier and renderer support. */
   const [quality, publishQuality] = presented();
 
@@ -149,6 +152,8 @@ export const useDisplayStore = defineStore('gev-display', () => {
     publishSky,
     frameRate,
     publishFrameRate,
+    performance,
+    publishPerformance,
     quality,
     publishQuality,
     draw,

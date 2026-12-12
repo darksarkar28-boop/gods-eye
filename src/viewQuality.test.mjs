@@ -130,6 +130,54 @@ test('a partial renderer gets only its supported keys and sample counts, even if
   ]);
 });
 
+test('Auto skips the intro on integrated laptops without forcing capable GPUs into Low', () => {
+  for (const [gpuRenderer, preset, fastStart] of [
+    ['Intel(R) Iris(R) Xe Graphics', 'auto', true],
+    ['AMD Radeon(TM) 780M Graphics', 'auto', true],
+    ['Intel(R) UHD Graphics 620', 'auto', true],
+    ['NVIDIA GeForce RTX 4070', 'auto', false],
+    ['NVIDIA GeForce RTX 4070', 'low', true],
+    ['Intel(R) UHD Graphics 620', 'high', false],
+  ]) {
+    const store = useDisplayStore(createPinia());
+    const view = createViewQuality({
+      store,
+      storage: memoryStorage({ [key]: preset }),
+      quality: {
+        probe: () => ({
+          device: { gpuRenderer },
+          browser: { ...desktop, deviceMemory: 8, hardwareConcurrency: 8 },
+        }),
+        set: () => [],
+      },
+    });
+    assert.equal(view.fastStart, fastStart, gpuRenderer);
+    assert.equal(store.quality.resolved, preset === 'low' ? 'low' : 'high');
+    view.destroy();
+  }
+});
+
+test('a renderer declining a mode switch cannot overwrite the saved view or offer unavailable scaling', () => {
+  const store = useDisplayStore(createPinia());
+  const storage = memoryStorage({ 'godsEyeView.mode25d': 'false' });
+  const view = createViewQuality({
+    store,
+    storage,
+    quality: {
+      knobs: () => [{ key: 'pixelRatio' }, { key: 'mode25d', default: false }],
+      set: (patch) => ('mode25d' in patch ? ['mode25d'] : []),
+      signals: { on: () => () => {} },
+    },
+  });
+  assert.equal(store.performance.dynamicScalingSupported, false);
+  assert.equal(store.performance.mode25dSupported, true);
+  store.act('setMode25d', true);
+  assert.equal(store.performance.mode25d, false);
+  assert.equal(store.performance.mode25dSupported, false);
+  assert.equal(storage.getItem('godsEyeView.mode25d'), 'false');
+  view.destroy();
+});
+
 test('missing or wholly unsupported quality is disabled without overwriting a saved preference', () => {
   for (const quality of [
     undefined,

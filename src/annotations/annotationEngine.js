@@ -1949,32 +1949,42 @@ export function createAnnotationEngine({
     return true;
   }
 
+  // Saved polygons can outlive the drawing that created them. Frame their
+  // coordinates directly, without putting a synthetic mark on the board.
+  function frameRing(ring) {
+    if (destroyed || !ring?.length) return false;
+    const ref = ring[0][0];
+    let west = ref,
+      east = ref,
+      south = ring[0][1],
+      north = south;
+    for (const [rawLon, lat] of ring) {
+      if (!Number.isFinite(rawLon) || !Number.isFinite(lat)) return false;
+      const lon = rawLon - 360 * Math.round((rawLon - ref) / 360);
+      west = Math.min(west, lon);
+      east = Math.max(east, lon);
+      south = Math.min(south, lat);
+      north = Math.max(north, lat);
+    }
+    frameAnnotation({
+      ring,
+      anchor: {
+        lon: wrapLongitude((west + east) / 2),
+        lat: (south + north) / 2,
+        height: 0,
+      },
+    });
+    return true;
+  }
+
   /** Fly the camera to one mark; a line is framed whole, not by its start. */
   function frame(id) {
     const anno = annotations.get(id);
     if (!anno) return false;
     if (anno.type === 'route' && anno.path?.length) {
-      const ring = anno.path.map((p) => [p.lon, p.lat]);
-      // Unwrap around the first vertex, as ringRange does, so a line across
-      // the antimeridian is centred on it, not on the far side of the globe.
-      const ref = ring[0][0];
-      const lons = ring.map(
-        ([lon]) => lon - 360 * Math.round((lon - ref) / 360),
-      );
-      const lats = ring.map(([, lat]) => lat);
-      const midLon = (Math.min(...lons) + Math.max(...lons)) / 2;
-      frameAnnotation({
-        ...anno,
-        to: null,
-        ring,
-        polygons: null,
-        anchor: {
-          lon: wrapLongitude(midLon),
-          lat: (Math.min(...lats) + Math.max(...lats)) / 2,
-          height: 0,
-        },
-      });
-    } else frameAnnotation(anno);
+      return frameRing(anno.path.map((p) => [p.lon, p.lat]));
+    }
+    frameAnnotation(anno);
     return true;
   }
 
@@ -2138,6 +2148,7 @@ export function createAnnotationEngine({
     setHidden,
     restyle,
     frame,
+    frameRing,
     /** Subscribe to board changes; returns an unsubscribe fn. */
     onChange(listener) {
       if (destroyed || typeof listener !== 'function') return () => {};

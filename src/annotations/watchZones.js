@@ -5,12 +5,18 @@
  * with one or more trigger rules evaluated continuously against live streams
  * (active fires, earthquakes, and geotagged news).
  *
- * Pure ES module with zero DOM, Vue, or Cesium dependencies so it runs
- * identically in the browser, Node unit tests, and future cloud workers.
+ * Evaluates local layer snapshots without requiring a mounted UI or viewer.
  */
 
+import {
+  formatWatchEntity,
+  formatWatchRuleSummary,
+  parseKeywords,
+} from './watchZoneRules.js';
 import { wrapLongitude } from '../geo/vector.js';
 import { DRAW_COLORS } from './drawMarks.js';
+
+export { formatWatchRuleSummary, parseKeywords };
 
 export const WATCH_ZONE_STORAGE_KEY = 'gev:watch-zones:v1';
 export const DEFAULT_EVAL_INTERVAL_MS = 10_000; // < 30s SLA (Issue #1 Y1-10)
@@ -32,6 +38,9 @@ const CONFIDENCE_RANK = Object.freeze({
 
 let idSerial = 0;
 function nextId(prefix) {
+  if (prefix === 'wz' && globalThis.crypto?.randomUUID) {
+    return prefix + '-' + globalThis.crypto.randomUUID();
+  }
   idSerial += 1;
   return `${prefix}-${Date.now().toString(36)}-${idSerial.toString(36)}`;
 }
@@ -151,6 +160,7 @@ function pointInPolygonRings(lon, lat, rings) {
 
 /** Whether `(lon, lat)` falls inside a GeoJSON Polygon or MultiPolygon. */
 export function pointInGeometry(lon, lat, geometry, precomputedBounds = null) {
+  if (lon == null || lat == null || lon === '' || lat === '') return false;
   const x = normLon(lon);
   const y = Number(lat);
   if (!Number.isFinite(x) || !Number.isFinite(y) || Math.abs(y) > 90) {
@@ -185,20 +195,6 @@ function finiteOrNull(value) {
   if (value === null || value === undefined || value === '') return null;
   const n = Number(value);
   return Number.isFinite(n) ? n : null;
-}
-
-/** Normalize raw keywords (array or comma/semicolon-delimited string). */
-export function parseKeywords(input) {
-  if (Array.isArray(input)) {
-    return input.map((item) => cleanString(item).toLowerCase()).filter(Boolean);
-  }
-  if (typeof input === 'string') {
-    return input
-      .split(/[,;\n]+/)
-      .map((item) => item.trim().toLowerCase())
-      .filter(Boolean);
-  }
-  return [];
 }
 
 /** Normalize a single trigger rule object, or return null if invalid. */
@@ -237,28 +233,6 @@ export function normalizeWatchRule(raw) {
     keywords: parseKeywords(raw.keywords),
     matchAll: raw.matchAll === true,
   };
-}
-
-/** Human-readable one-line summary of a trigger rule. */
-export function formatWatchRuleSummary(rule) {
-  if (!rule) return '';
-  if (rule.kind === 'fire') {
-    const parts = [];
-    if (rule.minFrpMw > 0) parts.push(`FRP ≥ ${rule.minFrpMw} MW`);
-    if (rule.minConfidence) parts.push(`${rule.minConfidence}+ confidence`);
-    return parts.length ? `Fire: ${parts.join(', ')}` : 'Any active fire';
-  }
-  if (rule.kind === 'earthquake') {
-    const parts = [`M ≥ ${rule.minMagnitude}`];
-    if (rule.maxDepthKm !== null) parts.push(`depth ≤ ${rule.maxDepthKm} km`);
-    return `Earthquake: ${parts.join(', ')}`;
-  }
-  if (rule.kind === 'news') {
-    if (!rule.keywords?.length) return 'Any geotagged news';
-    const joiner = rule.matchAll ? ' AND ' : ' OR ';
-    return `News: ${rule.keywords.join(joiner)}`;
-  }
-  return rule.kind;
 }
 
 /** Normalize a Watch Zone definition, or return null if geometry is invalid. */
@@ -354,24 +328,6 @@ export function entityMatchesRule(rule, entity) {
   return false;
 }
 
-function buildEntityLabel(kind, entity) {
-  if (kind === 'fire') {
-    const frp = Number.isFinite(Number(entity.frp))
-      ? `${Math.round(Number(entity.frp))} MW`
-      : 'Thermal hotspot';
-    return `Active Fire · ${frp}`;
-  }
-  if (kind === 'earthquake') {
-    const mag = Number(entity.mag ?? entity.magnitude);
-    const place = entity.place ? ` · ${entity.place}` : '';
-    return `M${Number.isFinite(mag) ? mag.toFixed(1) : '?'} Earthquake${place}`;
-  }
-  if (kind === 'news') {
-    return entity.title || 'Geotagged News Report';
-  }
-  return String(entity.id || kind);
-}
-
 // ---------------------------------------------------------------------------
 // Real-Time Watch Zone Engine
 // ---------------------------------------------------------------------------
@@ -396,16 +352,18 @@ export function createWatchZoneEngine({
   storageKey = WATCH_ZONE_STORAGE_KEY,
   now = () => Date.now(),
 } = {}) {
-  if (storage === undefined) {
-    try {
-      storage = globalThis.localStorage;
-    } catch {
-      storage = null;
-    }
-  }
+  // Access to the browser's storage getter can itself be denied. Resolve
+  // it again on retry, and never replace an unread or concurrently edited list.
+  const backend = () =>
+    storage === undefined ? globalThis.localStorage : storage;
+  let lastStored = null;
+  let storageStatus = 'saved';
+  let coverage = {};
+  let unsubscribe;
+  let queued = false;
   const zones = new Map();
   const events = [];
-  const cooldowns = new Map(); // `${zoneId}|${ruleId}|${entityKey}` -> triggeredAtMs
+  const cooldowns = new Map(); // `${zoneId}|${ruleId}|${entityKey}` -> expiresAtMs
   const listeners = new Set();
   const triggerListeners = new Set();
   let timer = null;
@@ -413,6 +371,9 @@ export function createWatchZoneEngine({
   let destroyed = false;
   let lastEvaluatedAt = null;
 
+  const historyLimit = Number.isFinite(maxEvents)
+    ? Math.max(0, Math.floor(maxEvents))
+    : DEFAULT_MAX_EVENTS;
   const clampedIntervalMs = Math.max(
     250,
     Math.min(
@@ -422,28 +383,64 @@ export function createWatchZoneEngine({
   );
 
   function loadPersisted() {
-    if (!storage) return;
     try {
-      const raw = storage.getItem(storageKey);
-      if (!raw) return;
-      const parsed = JSON.parse(raw);
-      if (!Array.isArray(parsed)) return;
-      for (const entry of parsed) {
-        const zone = normalizeWatchZone(entry);
-        if (zone) zones.set(zone.id, zone);
+      const store = backend();
+      if (!store) {
+        storageStatus = 'unavailable';
+        return;
       }
+      const raw = store.getItem(storageKey);
+      if (raw == null) return;
+      const parsed = JSON.parse(raw);
+      if (!Array.isArray(parsed)) {
+        storageStatus = 'conflict';
+        return;
+      }
+      for (const entry of parsed) {
+        // Annotation identifiers restart with each board. Older v1 entries
+        // contain them, but a saved polygon already has all its geometry.
+        const zone = normalizeWatchZone({ ...entry, markId: null });
+        if (!zone || zones.has(zone.id)) {
+          storageStatus = 'conflict';
+          continue;
+        }
+        zones.set(zone.id, zone);
+      }
+      if (storageStatus === 'saved') lastStored = raw;
     } catch {
-      // Ignore corrupt or unavailable storage.
+      storageStatus = 'unavailable';
     }
   }
 
   function persist() {
-    if (!storage) return;
     try {
-      storage.setItem(storageKey, JSON.stringify([...zones.values()]));
+      const store = backend();
+      if (!store) {
+        storageStatus = 'unavailable';
+        return false;
+      }
+      if ((store.getItem(storageKey) ?? null) !== lastStored) {
+        storageStatus = 'conflict';
+        return false;
+      }
+      const raw = JSON.stringify(
+        [...zones.values()].map(({ markId, ...zone }) => zone),
+      );
+      store.setItem(storageKey, raw);
+      lastStored = raw;
+      storageStatus = 'saved';
+      return true;
     } catch {
-      // Ignore storage quota errors.
+      storageStatus = 'unsaved';
+      return false;
     }
+  }
+
+  function retrySave() {
+    if (destroyed) return false;
+    const saved = persist();
+    emitChange();
+    return saved;
   }
 
   function emitChange() {
@@ -474,6 +471,8 @@ export function createWatchZoneEngine({
       running,
       intervalMs: clampedIntervalMs,
       lastEvaluatedAt,
+      storageStatus,
+      coverage: { ...coverage },
       zones: zoneList,
       events: events.map((ev) => ({ ...ev })),
       unreadCount,
@@ -482,11 +481,13 @@ export function createWatchZoneEngine({
 
   function upsertZone(raw) {
     if (destroyed) return null;
-    const existing = raw?.id
-      ? zones.get(raw.id)
-      : raw?.markId
-        ? [...zones.values()].find((z) => z.markId === raw.markId)
-        : null;
+    // Only a durable zone ID authorizes an edit. A second create for
+    // the same live drawing must not implicitly overwrite its rules.
+    const existing = raw?.id ? zones.get(raw.id) : null;
+    if (raw?.id && !existing) return null;
+    if (!existing && raw?.markId && getZoneByMarkId(raw.markId)) return null;
+    if (existing && raw.markId != null && raw.markId !== existing.markId)
+      return null;
     const merged = existing
       ? {
           ...existing,
@@ -497,7 +498,7 @@ export function createWatchZoneEngine({
         }
       : { ...raw, createdAt: now(), updatedAt: now() };
     const zone = normalizeWatchZone(merged);
-    if (!zone) return null;
+    if (!zone || (!existing && zones.has(zone.id))) return null;
     zones.set(zone.id, zone);
     persist();
     emitChange();
@@ -505,7 +506,7 @@ export function createWatchZoneEngine({
   }
 
   function removeZone(zoneId) {
-    if (!zones.has(zoneId)) return false;
+    if (destroyed || !zones.has(zoneId)) return false;
     zones.delete(zoneId);
     for (const key of cooldowns.keys()) {
       if (key.startsWith(`${zoneId}|`)) cooldowns.delete(key);
@@ -515,25 +516,28 @@ export function createWatchZoneEngine({
     return true;
   }
 
-  function removeByMarkId(markId) {
-    let removed = false;
-    for (const zone of [...zones.values()]) {
-      if (zone.markId === markId) {
-        zones.delete(zone.id);
-        for (const key of cooldowns.keys()) {
-          if (key.startsWith(`${zone.id}|`)) cooldowns.delete(key);
-        }
-        removed = true;
+  function getZoneByMarkId(markId) {
+    if (!markId) return null;
+    return [...zones.values()].find((z) => z.markId === markId) ?? null;
+  }
+
+  // A board clear (including one issued by voice) ends the live association.
+  // The zone remains editable independently by its durable ID.
+  function detachMissingMarks(ids) {
+    for (const zone of zones.values()) {
+      if (zone.markId && !ids.has(zone.markId)) {
+        zones.set(zone.id, { ...zone, markId: null });
       }
     }
-    if (removed) {
-      persist();
-      emitChange();
-    }
-    return removed;
+  }
+
+  function removeByMarkId(markId) {
+    const zone = getZoneByMarkId(markId);
+    return zone ? removeZone(zone.id) : false;
   }
 
   function syncMark(markId, patch = {}) {
+    if (destroyed || !markId) return false;
     let changed = false;
     for (const zone of zones.values()) {
       if (zone.markId !== markId) continue;
@@ -562,7 +566,7 @@ export function createWatchZoneEngine({
 
   function setZoneEnabled(zoneId, enabled) {
     const zone = zones.get(zoneId);
-    if (!zone) return false;
+    if (destroyed || !zone) return false;
     const nextEnabled = Boolean(enabled);
     if (zone.enabled === nextEnabled) return true;
     zones.set(zoneId, { ...zone, enabled: nextEnabled, updatedAt: now() });
@@ -581,13 +585,30 @@ export function createWatchZoneEngine({
     for (const [key, until] of cooldowns) {
       if (until <= evalTime) cooldowns.delete(key);
     }
-    if (activeZones.length === 0) return [];
+    const areas = {};
+    for (const zone of activeZones) {
+      const kinds = new Set(
+        zone.rules.filter((r) => r.enabled).map((r) => r.kind),
+      );
+      for (const kind of kinds) (areas[kind] ??= []).push(zone.bounds);
+    }
+    const previousCoverage = coverage;
+    coverage = {};
+    if (activeZones.length === 0) {
+      if (Object.keys(previousCoverage).length) emitChange();
+      return [];
+    }
 
     let streams = explicitStreams;
     if (!streams) {
       try {
-        streams = readStreams() || {};
+        streams = readStreams(areas) || {};
+        coverage = readStreams.coverage ?? {};
       } catch (error) {
+        coverage = Object.fromEntries(
+          Object.keys(areas).map((kind) => [kind, 'unavailable']),
+        );
+        emitChange();
         console.warn('[watchZones] stream read failed', error);
         return [];
       }
@@ -598,6 +619,7 @@ export function createWatchZoneEngine({
     for (const zone of activeZones) {
       for (const rule of zone.rules) {
         if (rule.enabled === false) continue;
+        let summary;
         const candidates = Array.isArray(streams[rule.kind])
           ? streams[rule.kind]
           : [];
@@ -619,6 +641,13 @@ export function createWatchZoneEngine({
           if (cooldowns.has(dedupeKey)) continue;
           if (zone.cooldownMs > 0)
             cooldowns.set(dedupeKey, evalTime + zone.cooldownMs);
+          // Only retain the display fields, never the full news/feed record.
+          const subject =
+            rule.kind === 'fire'
+              ? { frp: entity.frp }
+              : rule.kind === 'news'
+                ? { title: entity.title }
+                : { mag: entity.mag ?? entity.magnitude, place: entity.place };
           const event = {
             id: nextId('wze'),
             zoneId: zone.id,
@@ -626,9 +655,11 @@ export function createWatchZoneEngine({
             markId: zone.markId,
             ruleId: rule.id,
             ruleKind: rule.kind,
-            ruleSummary: formatWatchRuleSummary(rule),
+            rule,
+            ruleSummary: (summary ??= formatWatchRuleSummary(rule)),
             entityId: entityKey,
-            entityLabel: buildEntityLabel(rule.kind, entity),
+            subject,
+            entityLabel: formatWatchEntity(rule.kind, subject),
             layerId: entity.layerId || rule.kind,
             lat: Number(entity.lat),
             lon: Number(entity.lon),
@@ -636,38 +667,56 @@ export function createWatchZoneEngine({
             acknowledged: false,
           };
           freshEvents.push(event);
-          events.unshift(event);
         }
       }
     }
 
-    if (events.length > maxEvents) {
-      events.length = maxEvents;
-    }
-
     if (freshEvents.length > 0) {
-      for (const ev of freshEvents) {
+      // Bound history before prepending. Shifting the entire list once for
+      // every detection makes a large matching batch quadratic.
+      const keep = Math.min(freshEvents.length, historyLimit);
+      events.length = Math.min(events.length, historyLimit - keep);
+      for (
+        let index = freshEvents.length - keep;
+        index < freshEvents.length;
+        index++
+      ) {
+        events.unshift(freshEvents[index]);
+      }
+      for (const [index, ev] of freshEvents.entries()) {
         for (const cb of triggerListeners) {
           try {
-            cb(ev);
+            cb(ev, index, freshEvents.length);
           } catch (error) {
             console.warn('[watchZones] trigger callback error', error);
           }
         }
       }
       emitChange();
+    } else if (JSON.stringify(previousCoverage) !== JSON.stringify(coverage)) {
+      emitChange();
     }
-
     return freshEvents;
   }
 
   function start() {
     if (destroyed || running) return false;
     running = true;
+    // Layer update bursts often land together. Read once outside the manager's
+    // notification stack and keep polling for providers without notifications.
+    unsubscribe = readStreams.subscribe?.(() => {
+      if (queued || !running) return;
+      queued = true;
+      queueMicrotask(() => {
+        queued = false;
+        if (running) evaluateNow();
+      });
+    });
     timer = setInterval(() => {
       evaluateNow();
     }, clampedIntervalMs);
     if (typeof timer?.unref === 'function') timer.unref();
+    if (zones.size) evaluateNow();
     emitChange();
     return true;
   }
@@ -675,6 +724,8 @@ export function createWatchZoneEngine({
   function stop() {
     if (!running && !timer) return false;
     running = false;
+    unsubscribe?.();
+    unsubscribe = null;
     if (timer) {
       clearInterval(timer);
       timer = null;
@@ -706,7 +757,6 @@ export function createWatchZoneEngine({
   function clearEvents() {
     if (events.length === 0) return false;
     events.length = 0;
-    cooldowns.clear();
     emitChange();
     return true;
   }
@@ -722,8 +772,9 @@ export function createWatchZoneEngine({
     },
     listZones: () => [...zones.values()],
     getZone: (id) => zones.get(id) ?? null,
-    getZoneByMarkId: (markId) =>
-      [...zones.values()].find((z) => z.markId === markId) ?? null,
+    getZoneByMarkId,
+    detachMissingMarks,
+    retrySave,
     listEvents: () => events.map((ev) => ({ ...ev })),
     snapshot,
     upsertZone,

@@ -325,3 +325,139 @@ test('a small zone spanning the dateline excludes Greenwich', () => {
   for (const lon of [0, 170, -170])
     assert.equal(pointInGeometry(lon, 0, geometry), false);
 });
+
+test('legacy board IDs detach on every reload without losing prior zones or rules', () => {
+  const storage = memoryStorage();
+  const legacy = normalizeWatchZone({
+    name: 'Legacy',
+    markId: 'anno-1',
+    geometry: BAY_BOX,
+    rules: [{ kind: 'news', keywords: 'rain' }],
+  });
+  storage.setItem(WATCH_ZONE_STORAGE_KEY, JSON.stringify([legacy]));
+  const saved = [{ ...legacy, markId: null }];
+  for (let i = 1; i <= 6; i++) {
+    const engine = createWatchZoneEngine({ storage });
+    assert.deepEqual(engine.listZones(), saved);
+    assert.equal(engine.getZoneByMarkId('anno-1'), null);
+    const b = engine.upsertZone({
+      markId: 'anno-1',
+      name: 'Visit ' + i,
+      geometry: MULTI_POLY,
+      rules: [{ kind: 'fire' }],
+    });
+    assert.ok(b);
+    assert.equal(
+      engine.upsertZone({ markId: 'anno-1', geometry: BAY_BOX }),
+      null,
+    );
+    assert.equal(engine.upsertZone({ id: 'deleted', geometry: BAY_BOX }), null);
+    assert.equal(
+      engine.upsertZone({
+        id: legacy.id,
+        markId: 'anno-1',
+        geometry: MULTI_POLY,
+      }),
+      null,
+    );
+    if (i < 6) saved.push({ ...b, markId: null });
+    else assert.equal(engine.removeByMarkId('anno-1'), true);
+    engine.destroy();
+  }
+  const restored = createWatchZoneEngine({ storage });
+  assert.equal(restored.listZones().length, 6);
+  assert.deepEqual(restored.listZones(), saved);
+  assert.ok(
+    JSON.parse(storage.getItem(WATCH_ZONE_STORAGE_KEY)).every(
+      (z) => !('markId' in z),
+    ),
+  );
+  restored.destroy();
+});
+
+test('denied reads, failed writes and failed deletions remain visible until a successful retry', () => {
+  const storage = memoryStorage();
+  const { getItem, setItem } = storage;
+  storage.getItem = () => {
+    throw new Error('denied');
+  };
+  const engine = createWatchZoneEngine({ storage });
+  assert.equal(engine.snapshot().storageStatus, 'unavailable');
+  storage.getItem = getItem;
+  storage.setItem = () => {
+    throw new Error('quota');
+  };
+  const zone = engine.upsertZone({
+    geometry: BAY_BOX,
+    rules: [{ kind: 'earthquake' }],
+  });
+  assert.ok(zone);
+  assert.equal(engine.snapshot().storageStatus, 'unsaved');
+  assert.equal(engine.retrySave(), false);
+  storage.setItem = setItem;
+  assert.equal(engine.retrySave(), true);
+  assert.equal(engine.snapshot().storageStatus, 'saved');
+  assert.equal(JSON.parse(getItem(WATCH_ZONE_STORAGE_KEY))[0].id, zone.id);
+  storage.setItem = () => {
+    throw new Error('quota');
+  };
+  engine.removeZone(zone.id);
+  assert.equal(engine.snapshot().storageStatus, 'unsaved');
+  storage.setItem = setItem;
+  assert.equal(engine.retrySave(), true);
+  assert.equal(getItem(WATCH_ZONE_STORAGE_KEY), '[]');
+  engine.destroy();
+});
+
+test('a stale tab or malformed saved data cannot overwrite previously stored zones', () => {
+  const storage = memoryStorage();
+  const first = createWatchZoneEngine({ storage });
+  const second = createWatchZoneEngine({ storage });
+  const a = first.upsertZone({ name: 'first', geometry: BAY_BOX });
+  second.upsertZone({ name: 'second', geometry: MULTI_POLY });
+  assert.equal(second.snapshot().storageStatus, 'conflict');
+  assert.equal(second.retrySave(), false);
+  assert.equal(JSON.parse(storage.getItem(WATCH_ZONE_STORAGE_KEY))[0].id, a.id);
+  first.destroy();
+  second.destroy();
+  storage.setItem(WATCH_ZONE_STORAGE_KEY, '{');
+  const invalid = createWatchZoneEngine({ storage });
+  assert.equal(invalid.retrySave(), false);
+  assert.equal(storage.getItem(WATCH_ZONE_STORAGE_KEY), '{');
+  invalid.destroy();
+});
+
+test('a burst notifies each match once, caps the visible history and retains cooldown after clearing', () => {
+  let clock = 100;
+  const engine = createWatchZoneEngine({ storage: null, now: () => clock });
+  engine.upsertZone({
+    geometry: BAY_BOX,
+    rules: [{ kind: 'fire' }],
+    cooldownMs: 1000,
+  });
+  const fire = Array.from({ length: 501 }, (_, id) => ({
+    id,
+    lon: -122.4,
+    lat: 37.75,
+    frp: 80,
+  }));
+  let calls = 0,
+    firstInBatch = 0;
+  engine.onTrigger((event, index, total) => {
+    calls++;
+    if (index === 0 && total === fire.length) firstInBatch++;
+  });
+  assert.equal(engine.evaluateNow({ fire }).length, 501);
+  assert.equal(calls, 501);
+  assert.equal(firstInBatch, 1);
+  assert.equal(engine.snapshot().unreadCount, 200);
+  assert.equal(engine.listEvents()[0].entityId, '500');
+  assert.equal(engine.listEvents().at(-1).entityId, '301');
+  engine.clearEvents();
+  clock += 999;
+  assert.deepEqual(engine.evaluateNow({ fire }), []);
+  clock++;
+  assert.equal(engine.evaluateNow({ fire }).length, 501);
+  assert.equal(firstInBatch, 2);
+  engine.destroy();
+});

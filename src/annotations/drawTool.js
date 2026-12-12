@@ -122,6 +122,13 @@ export function initDrawTool({
   watchZones = null,
 }) {
   let editingWatchMarkId = null;
+  let editingZoneId = null;
+
+  function editZone(markId = null, zoneId = null) {
+    editingWatchMarkId = markId;
+    editingZoneId = zoneId;
+    present();
+  }
   const builtinWatchAction = watchZones
     ? [
         {
@@ -130,9 +137,10 @@ export function initDrawTool({
           shapes: ['area'],
           label: (name) => t('Watch Zone for {name}', { name }),
           run: ({ id }) => {
-            editingWatchMarkId = editingWatchMarkId === id ? null : id;
-            present();
-            return watchZones.getZoneByMarkId?.(id) ? t('Watch Zone') : '';
+            const zone = watchZones.getZoneByMarkId(id);
+            if (editingWatchMarkId === id) editZone();
+            else editZone(id, zone?.id ?? null);
+            return zone ? t('Watch Zone') : '';
           },
         },
       ]
@@ -211,6 +219,7 @@ export function initDrawTool({
             watchZones: {
               ...watchZones.snapshot(),
               editingMarkId: editingWatchMarkId,
+              editingZoneId,
             },
           }
         : {}),
@@ -691,34 +700,43 @@ export function initDrawTool({
   /** Save or update a Watch Zone from a drawn polygon mark (or explicit geometry). */
   function saveWatchZoneForMark(input = {}) {
     if (!watchZones) return null;
-    const markId = input.markId ?? editingWatchMarkId ?? null;
+    const zoneId = input.id ?? editingZoneId;
+    const existing = zoneId ? watchZones.getZone(zoneId) : null;
+    if (zoneId && !existing) return null;
+    const markId = existing
+      ? existing.markId
+      : (input.markId ?? editingWatchMarkId);
+    if (existing && input.markId && input.markId !== markId) return null;
     const mark = markId
       ? (annotations.list?.() || []).find(
           (entry) => entry.id === markId && entry.manual === true,
         )
       : null;
-    const geometry = input.geometry || (mark ? drawMarkGeometry(mark) : null);
+    const geometry =
+      input.geometry || (mark ? drawMarkGeometry(mark) : existing?.geometry);
     if (!geometry) return null;
     const zone = watchZones.upsertZone({
-      id: input.id,
-      markId: mark?.id ?? markId,
+      id: zoneId,
+      markId,
       name:
         (typeof input.name === 'string' && input.name.trim()) ||
+        existing?.name ||
         mark?.name ||
-        (mark ? drawMarkFallbackName(mark) : 'Watch Zone'),
-      color: input.color || mark?.color || 'amber',
-      enabled: input.enabled !== false,
+        (mark ? drawMarkFallbackName(mark) : t('Watch Zone')),
+      color: input.color || existing?.color || mark?.color || 'amber',
+      enabled: input.enabled ?? existing?.enabled ?? true,
       geometry,
-      rules: Array.isArray(input.rules) ? input.rules : [],
-      cooldownMs: input.cooldownMs,
+      rules: Array.isArray(input.rules) ? input.rules : (existing?.rules ?? []),
+      cooldownMs: input.cooldownMs ?? existing?.cooldownMs,
     });
     if (!zone) return null;
     editingWatchMarkId = null;
+    editingZoneId = null;
     if (zone.markId) {
       notes.set(zone.markId, {
         run: ++noteRun,
         busy: false,
-        text: noteText(t('Watch Zone active')),
+        text: noteText(zone.enabled ? t('Watch Zone active') : t('Paused')),
       });
     }
     watchZones.evaluateNow?.();
@@ -748,41 +766,69 @@ export function initDrawTool({
     },
     flyToDrawMark: flyToMark,
     removeDrawMark: (id) => {
-      annotations.remove?.(id);
-      if (editingWatchMarkId === id) editingWatchMarkId = null;
-      watchZones?.removeByMarkId?.(id);
+      const zone = watchZones?.getZoneByMarkId(id);
+      if (annotations.remove?.(id) === false) return;
+      if (editingWatchMarkId === id) editZone();
+      if (zone) watchZones.removeZone(zone.id);
     },
     runDrawMarkAction: runMarkAction,
-    openWatchZoneEditor: (markId) => {
-      if (!watchZones) return;
-      editingWatchMarkId = markId || null;
-      present();
+    openWatchZoneEditor: (zoneId) => {
+      const zone = watchZones?.getZone(zoneId);
+      if (zone) editZone(zone.markId, zone.id);
     },
-    closeWatchZoneEditor: () => {
-      if (!editingWatchMarkId) return;
-      editingWatchMarkId = null;
-      present();
-    },
+    closeWatchZoneEditor: () => editZone(),
     saveWatchZone: saveWatchZoneForMark,
+    retryWatchZoneSave: () => watchZones?.retrySave(),
     toggleWatchZone: (zoneId) => {
-      const zone = watchZones?.getZone?.(zoneId);
-      if (zone) watchZones.setZoneEnabled?.(zoneId, !zone.enabled);
+      const zone = watchZones?.getZone(zoneId);
+      if (!zone) return;
+      if (zone.markId) {
+        notes.set(zone.markId, {
+          run: ++noteRun,
+          busy: false,
+          text: noteText(zone.enabled ? t('Paused') : t('Watch Zone active')),
+        });
+      }
+      watchZones.setZoneEnabled(zoneId, !zone.enabled);
+      watchZones.evaluateNow();
     },
-    removeWatchZone: (zoneId) => watchZones?.removeZone?.(zoneId),
+    removeWatchZone: (zoneId) => {
+      const zone = watchZones?.getZone(zoneId);
+      if (zone?.markId) notes.delete(zone.markId);
+      if (editingZoneId === zoneId) editZone();
+      return watchZones?.removeZone(zoneId);
+    },
     evaluateWatchZones: () => watchZones?.evaluateNow?.(),
     acknowledgeWatchEvent: (eventId) => watchZones?.acknowledgeEvent?.(eventId),
     acknowledgeAllWatchEvents: () => watchZones?.acknowledgeAll?.(),
     clearWatchEvents: () => watchZones?.clearEvents?.(),
     flyToWatchZone: (zoneId) => {
       const zone = watchZones?.getZone?.(zoneId);
-      return zone?.markId ? flyToMark(zone.markId) : false;
+      if (!zone) return false;
+      if (zone.markId) return flyToMark(zone.markId);
+      const { type, coordinates } = zone.geometry;
+      const ring =
+        type === 'Polygon'
+          ? coordinates[0]
+          : coordinates.flatMap((poly) => poly[0]);
+      const frame = () => annotations.frameRing?.(ring) ?? false;
+      return typeof navigation?.runImmediateNavigation === 'function'
+        ? navigation.runImmediateNavigation('drawing', frame) !== false
+        : frame();
     },
   });
   // The rows follow the board: a shape drawn, renamed, hidden or removed
   // here, by voice or by a clear.
   const offBoard =
     annotations.onChange?.(() => {
-      if (!destroyed) present();
+      if (destroyed) return;
+      if (watchZones) {
+        const ids = new Set((annotations.list?.() ?? []).map((m) => m.id));
+        watchZones.detachMissingMarks(ids);
+        if (editingWatchMarkId && !ids.has(editingWatchMarkId))
+          editingWatchMarkId = null;
+      }
+      present();
     }) || (() => {});
   const offWatchZones =
     watchZones?.subscribe?.(() => {

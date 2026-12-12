@@ -286,7 +286,13 @@ export function createApplicationTools({
   const watchZones = createWatchZoneEngine({
     readStreams: createLiveStreamReader(dataManager),
   });
-  watchZones.onTrigger((ev) => {
+  watchZones.onTrigger((ev, index, count) => {
+    // One toast per poll, even when a new region contains thousands of fires.
+    if (index > 0) return;
+    if (count > 1) {
+      styleManager._showToast?.(t('Watch Alerts') + ' · ' + count);
+      return;
+    }
     styleManager._showToast?.(
       t('Watch Zone {zone}: {entity}', {
         zone: ev.zoneName,

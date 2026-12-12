@@ -1784,10 +1784,25 @@ export function createNewsLayer({
         if (params.focus === true) focusReport(selected());
       }
     },
-    // Only published, geotagged reports from the enabled feed can trigger a zone.
+    // The global map and the paginated list can hold different reports.
+    // Use both loaded snapshots, independent of which page is on screen.
+    getWatchStatus() {
+      if (needs.conflicts && !mapReports.length) return 'unavailable';
+      if (needs.conflicts || feed.error || feed.nextBefore) return 'incomplete';
+      if (feed.loading && !feed.items.length) return 'incomplete';
+      return 'ready';
+    },
     getWatchReports() {
-      if (!enabled) return [];
-      return feed.items.flatMap((report) =>
+      if (!enabled || unavailable || error) return [];
+      const at = now();
+      const reports = new Map();
+      const listed = feed.error || needs.conflicts ? [] : feed.items;
+      for (const report of [...mapReports, ...listed]) {
+        if (!report.pins.length || !withinNewsWindow(report, at, windowMs))
+          continue;
+        if (!reports.has(report.id)) reports.set(report.id, report);
+      }
+      return [...reports.values()].flatMap((report) =>
         report.pins.map((pin, index) => ({
           id: report.id + ':' + index,
           lat: pin.lat,

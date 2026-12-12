@@ -1603,3 +1603,43 @@ test('zoomed out, a hotspot is one beacon; off, nothing draws; destroyed, the se
   layer.destroy();
   assert.deepEqual(items('points'), []);
 });
+
+test('watch reports combine loaded map and feed pins once and expire with the live window', async (t) => {
+  let at = NOW;
+  let failed = false;
+  const { layer } = fixture(t, {
+    now: () => at,
+    source: {
+      async getFeed({ geo }) {
+        if (failed && !geo) throw new Error('List unavailable');
+        return {
+          reports: [
+            report(geo ? 'map-only' : 'list-only'),
+            report('shared'),
+            report('without-location', { pins: [] }),
+          ],
+          nextBefore: null,
+        };
+      },
+    },
+  });
+  const ids = () =>
+    layer
+      .getWatchReports()
+      .map((item) => item.id)
+      .sort();
+  layer.enable();
+  await layer.update();
+  await settle();
+  assert.deepEqual(ids(), ['list-only:0', 'map-only:0', 'shared:0']);
+  assert.equal(layer.getWatchStatus(), 'ready');
+  failed = true;
+  await layer.update();
+  await settle();
+  assert.equal(layer.getWatchStatus(), 'incomplete');
+  assert.deepEqual(ids(), ['map-only:0', 'shared:0']);
+  at += 25 * 3600_000;
+  assert.deepEqual(ids(), []);
+  layer.disable();
+  assert.deepEqual(ids(), []);
+});

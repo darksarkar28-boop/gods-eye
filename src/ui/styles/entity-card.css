@@ -714,8 +714,8 @@
   transform: scaleX(-1);
 }
 
-/* Recent imagery here: under the row, its label too long to share it. A
-   dated or translated label wraps onto a second line. */
+/* Secondary actions span the row so translated labels can wrap. */
+#entity-card .entity-card__action--wildfire,
 #entity-card .entity-card__action--imagery {
   width: 100%;
   height: auto;

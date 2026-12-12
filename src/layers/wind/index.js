@@ -9,6 +9,7 @@ import {
 import {
   inspectWindAtCenter,
   sampleWindReading,
+  sampleWindVector,
   WIND_UNITS,
 } from './inspection.js';
 import { createWindInspectionMarker } from './inspectionMarker.js';
@@ -278,6 +279,31 @@ export function createWindLayer({
     },
     getParams() {
       return { model, overlay, paused, units };
+    },
+    /**
+     * Read one local vector without enabling Wind or taking over its refresh.
+     * A tool may request a new snapshot using the layer's selected model.
+     */
+    async readForecastVector({ lat, lon }, { signal, refresh = false } = {}) {
+      signal?.throwIfAborted();
+      const selected = model;
+      const field =
+        !refresh && enabled && !error && manifest?.u && !manifest.stale
+          ? manifest
+          : await feed.getSnapshot({
+              signal,
+              model: selected,
+              overlay: 'none',
+            });
+      signal?.throwIfAborted();
+      const vector = sampleWindVector(field, lon, lat);
+      if (!vector) return null;
+      return {
+        ...vector,
+        model: selected,
+        validTime: formatWindValidTime(field.cycle?.validIso),
+        stale: Boolean(field.stale),
+      };
     },
     /**
      * The forecast surface wind at a point, from the field already loaded:

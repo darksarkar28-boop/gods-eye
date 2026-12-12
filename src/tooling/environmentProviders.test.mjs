@@ -499,7 +499,7 @@ test('traffic middleware answers 502 to an oversized tile without caching it', a
 });
 
 test('FIRMS retains a large successful source during partial failure and filters stale data at serve time', async (t) => {
-  isolate(t, { FIRMS_MAP_KEY: '' });
+  isolate(t, { FIRMS_MAP_KEY: '', FIRMS_PUBLIC_MODIS: '' });
   let now = Date.UTC(2026, 8, 12, 12);
   t.mock.method(Date, 'now', () => now);
   let calls = 0;
@@ -551,6 +551,58 @@ const firmsCsv = (lat = 30) =>
   '30,-97,2026-09-11,1205,h,10\n' +
   `${lat},-97,2026-09-12,1100,h,10\n`.repeat(40);
 const LEAVES_AT = FIRMS_NOW + 5 * 60_000;
+
+test('FIRMS public MODIS is opt-in, bounded to 24 h and isolated from a configured Area API', async (t) => {
+  isolate(t, { FIRMS_MAP_KEY: '', FIRMS_PUBLIC_MODIS: '1' });
+  let now = FIRMS_NOW;
+  t.mock.method(Date, 'now', () => now);
+  const paths = [];
+  let online = true;
+  t.mock.method(globalThis, 'fetch', async (url) => {
+    const { hostname, pathname } = new URL(url);
+    assert.equal(hostname, 'firms.modaps.eosdis.nasa.gov');
+    paths.push(pathname);
+    if (!online) return new Response('<html>offline</html>');
+    return new Response(firmsCsv(pathname.includes('/api/') ? 42 : 12));
+  });
+  const plugin = firmsProxy();
+  const request = install(plugin, 'configurePreviewServer');
+  assert.equal(await plugin.api.readLayerCount(), null);
+  const [first, other] = await Promise.all([request(), request()]);
+  assert.deepEqual(json(first), json(other));
+  assert.equal(json(first).fires.at(-1).instrument, 'MODIS');
+  assert.equal(json(first).fires.at(-1).lat, 12);
+  assert.equal(json(first).count, 41);
+  const status = json(await request('/status'));
+  assert.equal(status.hasKey, false);
+  assert.equal(status.publicModis, true);
+  assert.equal(status.transactions, null);
+  assert.deepEqual(paths, [
+    '/data/active_fire/modis-c6.1/csv/MODIS_C6_1_Global_24h.csv',
+  ]);
+  now = LEAVES_AT + 1;
+  assert.deepEqual(await plugin.api.readLayerCount(), {
+    count: 40,
+    at: FIRMS_NOW,
+  });
+  assert.equal(json(await request()).count, 40);
+  process.env.FIRMS_MAP_KEY = 'fixture-key';
+  assert.equal(await plugin.api.readLayerCount(), null);
+  const keyed = json(await request());
+  assert.equal(keyed.fires.at(-1).lat, 42);
+  assert.equal(keyed.sources.length, 3);
+  assert.equal(paths.length, 4);
+  process.env.FIRMS_MAP_KEY = '';
+  online = false;
+  now += 31 * 60000;
+  const stale = json(await request());
+  assert.equal(stale.stale, true);
+  assert.equal(stale.fires.at(-1).lat, 12);
+  assert.equal((await install(firmsProxy())()).status, 502);
+  now += 24 * 3600000;
+  assert.equal(json(await request()).count, 0);
+  assert.equal(await plugin.api.readLayerCount(), null);
+});
 
 /** The payload serialised afresh for `now`: a kept body must equal it byte for byte. */
 const afresh = (body, csv, now) => {

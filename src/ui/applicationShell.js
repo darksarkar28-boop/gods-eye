@@ -1457,6 +1457,11 @@ export class StyleManager extends ShellFacade {
     document.getElementById(panelId)?.scrollIntoView?.({ block: 'nearest' });
   }
 
+  /** Give a globe tool the area covered by the phone's open sheet. */
+  closeMobileSheet() {
+    this._mobileShell?.setSheet(null);
+  }
+
   _revealContextInspector() {
     this.revealPanel('global-context-panel');
     globalThis.dispatchEvent(

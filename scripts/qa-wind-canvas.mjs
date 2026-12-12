@@ -15,9 +15,9 @@ try {
     container.style.cssText = 'position:fixed;left:0;top:0;width:800px;height:600px;z-index:9999;background:#102030';
     document.body.appendChild(container);
     const sceneCanvas = { clientWidth: 800, clientHeight: 600 };
-    const viewer = { scene: { canvas: sceneCanvas, camera: {} }, isDestroyed: () => false };
-    const cesium = { Cartesian3: { fromDegrees: (lon,lat) => ({ lon,lat }) }, SceneTransforms: { worldToWindowCoordinates: (scene, point) => ({ x: 400 + point.lon, y: 300 + point.lat }) } };
-    const rendering = createWindRendering({ cesium, container, getViewer: () => viewer });
+    // canvasOf reads the host canvas when no renderer is bound.
+    const viewer = { canvas: sceneCanvas, isDestroyed: () => false };
+    const rendering = createWindRendering({ container, getViewer: () => viewer });
     try {
       rendering.attach(); rendering.start();
       const idleCallbacks = callbacks.size;

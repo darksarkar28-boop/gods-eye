@@ -6,6 +6,7 @@ import { createPinia } from 'pinia';
 import { createApp, nextTick } from 'vue';
 import ContextView from './views/ContextView.vue';
 import { useEntityCardStore } from './stores/entityCard.js';
+import { useDisplayStore } from './stores/display.js';
 import { usePanelChromeStore } from './stores/panelChrome.js';
 import { contextSearchOpen, contextSearchText } from './contextSearch.js';
 
@@ -55,6 +56,8 @@ async function shownCard(t, layerId, record) {
   await nextTick();
   assert.ok(document.querySelector('#entity-card .quake-summary__mag'));
   return {
+    store,
+    display: useDisplayStore(pinia),
     async gone() {
       present = false;
       notify({ type: 'data' });
@@ -96,6 +99,44 @@ test('retained fire card keeps its fire power', async (t) => {
     /7\.5\s*MW/,
   );
   assert.match(card.textContent, /90%/);
+});
+
+test('only an available individual fire with a confirmed position offers a preview', async (t) => {
+  const id = 'firms:30.2700:-97.7400:1797043800000:N20';
+  const record = { id, key: id, lat: 30.27, lon: -97.74, frp: 50 };
+  const { store, display, gone } = await shownCard(t, 'local-firms', record);
+  const button = () =>
+    document.querySelector('#entity-card [data-fire-preview]');
+  let origin;
+  const token = display.connect({
+    previewFire: (point) => {
+      origin = point;
+    },
+  });
+  t.after(() => display.detach(token));
+  assert.equal(button(), null);
+  display.publishWildfire({});
+  await nextTick();
+  assert.ok(button());
+  button().click();
+  assert.deepEqual(origin, { lat: record.lat, lon: record.lon });
+  const card = store.card;
+  for (const change of [
+    { positionUnconfirmed: true },
+    { obscured: true },
+    { lat: 91 },
+    { identity: { ...card.identity, id: 'cell:30:-98' } },
+  ]) {
+    store.card = { ...card, ...change };
+    await nextTick();
+    assert.equal(button(), null, JSON.stringify(change));
+  }
+  store.card = card;
+  await nextTick();
+  assert.ok(button());
+  await gone();
+  assert.equal(button(), null);
+  assert.match(document.querySelector('#entity-card').textContent, /50\s*MW/);
 });
 
 test('the card search finds a quake by its magnitude class and depth band', async (t) => {

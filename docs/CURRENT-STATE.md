@@ -6080,6 +6080,56 @@ The layer draws its fire glows through the renderer's draw port and does not
 reach Cesium; a caller handing it a Cesium viewer, with no
 renderer bound, loads the `./render/cesium/unbound` export once first.
 
+## Wildfire and smoke preview
+
+Open **Tools → Wildfire and smoke → Place test point**, then click the
+globe or choose **Use map center**. Escape cancels placement. Alternatively,
+select an individual Active Fires detection and choose **Preview fire and
+smoke** on its Context card. A detection supplies the starting coordinates
+only. The action requires a confirmed position and a detection still in
+the layer. Grouped cells and retained cards cannot start previews. Clearing
+a preview leaves the selected detection open. Test points work without a NASA key.
+
+The preview marks the origin and draws a solid orange fire footprint and a
+dashed blue smoke footprint with three elevated trails. The bearings point
+toward spread, clockwise from north. Select either legend button to frame
+that footprint. Drag **Hours ahead** from 6 to 24 in one-hour steps. Collapse
+the panel to see the globe. The illustration warning stays visible, along
+with any example wind, stale forecast or missing slope warning. Clear,
+globe reset, entering Stories, scene playback, Cockpit, clean view, recording
+with panels hidden, and app teardown release the preview. This state stays
+out of shared links and saved scenes.
+
+The tool samples the selected GFS or ECMWF IFS surface field bilinearly at
+the origin. It can request the field while Wind is off. The slider holds this
+vector constant, independent of the world clock. **Refresh** requests a new
+snapshot. The panel shows the valid time and flags stale forecasts. If wind
+is unavailable, the tool draws only the origin until the user retries or
+explicitly chooses **Use example wind** (4 m/s east and 3 m/s north).
+
+A single terrain batch samples the origin and the four cardinal directions
+500 m away. Opposing pairs give the local uphill gradient. A missing or
+geoid-only neighbor disables the slope contribution and the panel says so.
+The fire cone combines wind and uphill direction. Smoke follows the wind.
+When a resultant vector is calm the corresponding footprint is circular.
+The shapes never receive picks or participate in ground-height sampling.
+
+**Illustration only.** Cone widths, fire speeds and smoke lift are visual
+assumptions. The preview omits fuels, moisture, barriers, suppression,
+changing weather and atmospheric dispersion. It cannot establish an active
+fire perimeter, air quality or a safe route. Never use it for emergency
+decisions.
+
+After `npm run build`, run `node scripts/qa-wildfire.mjs` to exercise both
+entry paths on the production globe with local data fixtures. For an opt-in
+live check, run `FIRMS_PUBLIC_MODIS=1 node scripts/qa-wildfire.mjs --live`
+or provide a server-side `FIRMS_MAP_KEY` and run the same script with
+`--live`. This selects a current individual detection using its keyboard
+action, checks the terrain gradient, and switches from GFS to ECMWF IFS.
+Imagery and unrelated APIs remain local. Missing, stale or unavailable
+inputs fail the live check. No key or external feed is needed for the
+default browser test.
+
 ## FIRMS source status
 
 The FIRMS proxy requests VIIRS NOAA-20, VIIRS NOAA-21 and MODIS NRT (Terra and
@@ -6087,13 +6137,19 @@ Aqua). It skips VIIRS Suomi NPP, whose NASA delivery has ended.
 
 `/api/firms` (`vite.config.js`) merges the world NRT CSVs of those sources,
 requested with `days=2` and clamped to the trailing 24 hours, behind the
-server-side `FIRMS_MAP_KEY`; without the key it answers 503 and the row shows a
-KEY REQUIRED chip. It keeps a 30-minute memory and disk cache, single-flight,
+server-side `FIRMS_MAP_KEY`. By default, without a key it answers 503 and
+the row shows a KEY REQUIRED chip. Set `FIRMS_PUBLIC_MODIS=1` when starting
+the server to allow NASA's public 24-hour global MODIS download when no
+key is configured. The public feed excludes VIIRS. Each feed has an
+independent memory and disk cache. The proxy shares concurrent requests
+within each feed, keeps successful results for 30 minutes,
 and serves stale data when a refresh fails. The client polls every 10 minutes
 (`REFRESH_INTERVAL_MS` in `src/layers/firms/policy.js`, passed as
 `updateInterval` by `src/layers/firms/queries.js`; adapter
 `src/data/firmsAdapt.js`, CSV parser `src/data/firmsCsv.js`).
-`/api/firms/status` reports the cache age and the MAP_KEY transaction usage.
+`/api/firms/status` reports the cache age and MAP_KEY transaction usage.
+In public mode it reports `publicModis: true`, `hasKey: false` and
+`transactions: null` without requesting key status.
 
 `/api/firms` answers the trailing 24 hours to now, and the Active Fires row
 reads `NASA FIRMS · LIVE · updated …`. A source may instead answer the 24 hours
@@ -7066,7 +7122,7 @@ its criteria cannot be silently ignored.
 | Datacenters ▣                        | OSM extract (bundled)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      | `src/data/infrastructure.js`                                                                                                 | —                                                                                                                            | static                                                                                                                                                                                |
 | Dams ▰                               | OpenInfraMap/OSM extract (bundled)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         | `src/data/infrastructure.js`                                                                                                 | —                                                                                                                            | static                                                                                                                                                                                |
 | Submarine Cables ◠                   | TeleGeography public map (bundled)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         | `src/layers/submarineCables/` via `src/app/layers/submarineCables.js`                                                        | —                                                                                                                            | static                                                                                                                                                                                |
-| FIRMS Active Fires ▲                 | NASA FIRMS live (VIIRS ×2 NRT + MODIS NRT, trailing 24h)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   | `src/layers/firms/`                                                                                                          | `/api/firms` (`FIRMS_MAP_KEY`)                                                                                               | 10 min (proxy TTL 30 min)                                                                                                                                                             |
+| FIRMS Active Fires ▲                 | NASA FIRMS live (VIIRS ×2 NRT + MODIS NRT, trailing 24h)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   | `src/layers/firms/`                                                                                                          | `/api/firms` (`FIRMS_MAP_KEY` or `FIRMS_PUBLIC_MODIS=1`)                                                                                               | 10 min (proxy TTL 30 min)                                                                                                                                                             |
 | Street Level 📷                      | Mapillary street-level imagery (vector tiles, Graph API, MapillaryJS)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      | `src/layers/streetLevel/` via `src/app/layers/streetLevel.js`                                                                | `/api/mapillary/status`, `/api/mapillary/tiles/coverage/{z}/{x}/{y}`, `/api/mapillary/overview` (`MAPILLARY_CLIENT_TOKEN`)   | camera-driven (320 ms debounce, ≤9 tiles, cache 24 h). Overview: ≤64 zoom-3 tiles, 4 at once, 90 s deadline. Complete results cached 6 h, partial results 1 h, failure cooldown 5 min |
 | Wind 🌬                               | NOAA GFS 10 m wind (keyless, 0.25°→1° grid; animated particles)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            | `src/data/wind.js`                                                                                                           | `/api/wind`                                                                                                                  | 1 h (forecast cycle)                                                                                                                                                                  |
 | GNSS Integrity 📡 (`gnss-integrity`) | adsb.lol point snapshot, low navigation accuracy binned per H3 res-4 hexagon (GEV NIC/NACp threshold + gpsjam.org grid, formula and bands, keyless, ODbL)                                                                                                                                                                                                                                                                                                                                                                                                                                                  | `src/layers/gnss/`                                                                                                           | `/api/gnss-integrity`                                                                                                        | camera-driven (600 ms debounce, minimum 2.5 s between reads) + 60s poll (server cache 60 s; 30 min rolling window)                                                                    |

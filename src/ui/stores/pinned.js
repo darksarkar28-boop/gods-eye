@@ -132,17 +132,31 @@ export const usePinnedStore = defineStore('gev-pinned', () => {
     if (last.still) setStill(last.removed, last.still);
   }
 
-  function unpin(key) {
+  // A peer removing their card should not replace the local Undo notice.
+  function unpin(key, { silent = false } = {}) {
     const index = pins.value.findIndex((pin) => pin.key === key);
     if (index < 0) return;
     const removed = pins.value[index];
     const still = stillOf(key);
     pins.value = pins.value.filter((pin) => pin.key !== key);
     dropStill(key);
+    if (!pins.value.length) tab.value = 'inspect';
+    if (silent) return;
     clearNotice();
     unpinned.value = { removed, index, still };
     if (!holds.size) noticeTimer = setTimeout(clearNotice, NOTICE_MS);
-    if (!pins.value.length) tab.value = 'inspect';
+  }
+
+  /** Remove expired room pins from Undo while retaining private pins. */
+  function forgetUndo(predicate) {
+    const last = unpinned.value;
+    if (!last) return;
+    if (last.all) {
+      const all = last.all.filter(({ pin }) => !predicate(pin));
+      if (!all.length) clearNotice();
+      else if (all.length !== last.all.length)
+        unpinned.value = { ...last, all };
+    } else if (predicate(last.removed)) clearNotice();
   }
 
   /** Unpin everything at once; Undo puts it all back. */
@@ -184,6 +198,7 @@ export const usePinnedStore = defineStore('gev-pinned', () => {
     toggle,
     undo,
     show,
+    forgetUndo,
     clearNotice,
     holdNotice,
     releaseNotice,

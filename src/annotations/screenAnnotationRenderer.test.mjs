@@ -488,6 +488,33 @@ test('a mark hidden from Draw is not drawn or placed, and comes back when shown'
   assert.equal(drawn(), true, 'shown again, it is drawn');
 });
 
+test('a live drawing projects without a blocking surface read, even after a rename', (t) => {
+  const store = samplingBoard(t);
+  projectTo(t, { x: 100, y: 100 });
+  let reads = 0;
+  const scene = sceneFor(cameraOver(0, 0), {
+    sampleHeightSupported: true,
+    sampleHeight() { reads++; },
+  });
+  const renderer = samplingRenderer(store, scene);
+  t.after(() => renderer.destroy());
+  const mark = {
+    id: 'live-mark',
+    type: 'label',
+    anchor: { lon: 0, lat: 0 },
+    label: 'First',
+    liveDrawing: true,
+  };
+  renderer.add(mark);
+  renderer.remove(mark);
+  renderer.add({ ...mark, label: 'Second' });
+  renderer.sync();
+  assert.equal(store.board.marks.at(-1).display, '');
+  assert.equal(reads, 0);
+  renderer.add({ ...mark, id: 'local', liveDrawing: false });
+  assert.equal(reads, 1);
+});
+
 test('hidden and back-facing annotations do not sample; visible unresolved heights have bounded retries', (t) => {
   const store = samplingBoard(t);
   t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 1000 });

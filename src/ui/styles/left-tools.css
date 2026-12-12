@@ -34,3 +34,70 @@
 :is(#left-panel-stack, #right-context-rail) > [data-panel-id]:not(.collapsed) {
   min-width: var(--side-panel-min-expanded-width);
 }
+
+.live-room__body {
+  display: grid;
+  gap: 8px;
+  padding: 0 10px 12px;
+  color: var(--text-secondary);
+  font: 12px/1.45 var(--font-sans);
+}
+
+.live-room__body p {
+  margin: 0;
+}
+
+.live-room__body [role='alert'] {
+  color: #ffab80;
+}
+
+.live-room__actions,
+.live-room__count {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.live-room__actions button {
+  flex: 1;
+  min-height: 32px;
+  white-space: normal;
+  font-size: 11px;
+  letter-spacing: 0.3px;
+}
+
+#live-room-code {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  padding: 7px;
+  font: 11px/1.5 var(--font-mono);
+  letter-spacing: 0;
+}
+
+.room-cursor {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 91;
+  display: flex;
+  align-items: flex-start;
+  pointer-events: none;
+  filter: drop-shadow(0 2px 3px #0008);
+}
+
+.room-cursor bdi {
+  margin-top: 13px;
+  padding: 2px 6px;
+  border-radius: 5px;
+  background: #061018ed;
+  font: 600 12px var(--font-mono);
+}
+
+body.cockpit-mode .live-room,
+body.cockpit-mode .room-cursor,
+body.recording-mode .room-cursor,
+body.ui-clean-view .room-cursor {
+  display: none;
+}

@@ -15,6 +15,7 @@ import SceneOptions from './SceneOptions.vue';
 import SceneShotList from './SceneShotList.vue';
 import DrawControls from './panels/DrawControls.vue';
 import GeoImport from './panels/GeoImport.vue';
+import LiveRoom from './panels/LiveRoom.vue';
 import WorkflowsSection from './panels/WorkflowsSection.vue';
 import UiSelect from '../kit/UiSelect.js';
 import LayerSectionIndex from './panels/LayerSectionIndex.vue';
@@ -110,6 +111,7 @@ onBeforeUnmount(() => stopOpenClass?.());
       <div id="tools-imagery-toggles" class="data-toggle-list utilities-list"></div>
     </section>
     <WorkflowsSection />
+    <LiveRoom />
   </RailPanel>
 
 

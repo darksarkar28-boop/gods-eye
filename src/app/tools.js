@@ -23,6 +23,7 @@ import { showPassImagery } from '../ui/imageryHere.js';
 import { useStoriesStore } from '../ui/stores/stories.js';
 import { SceneDirector } from '../scenes/director.js';
 import { initAnnotations } from '../annotations/index.js';
+import { installLiveRooms } from '../rooms/session.js';
 import { initDrawTool } from '../annotations/drawTool.js';
 import {
   claimPointer,
@@ -46,7 +47,7 @@ import { useDataLibraryStore } from '../ui/stores/dataLibrary.js';
 import { localGeoJsonServices } from './localGeojsonServices.js';
 import { initGevVoiceCommands } from '../voice/gevRealtime.js';
 import { isStoriesOpen } from '../voice/realtimeInputPolicy.js';
-import { installViews, isEmbeddedInline } from './embed.js';
+import { installViews, isEmbedded, isEmbeddedInline } from './embed.js';
 import {
   installScopeMask,
   destroyScopeMask,
@@ -119,6 +120,7 @@ export function createApplicationTools({
   defer(stopGlobeJump);
   onSceneDirector?.(sceneDirector);
   let smartLayersController = null;
+  let inLiveRoom = false;
   if (smartLayers !== false) {
     const hasRealShareState = () =>
       Boolean(
@@ -128,6 +130,7 @@ export function createApplicationTools({
       );
     let initialSharePending = hasRealShareState();
     const isCorePaused = () =>
+      inLiveRoom ||
       isCoreSmartLayersPaused({
         doc: document,
         styleManager,
@@ -290,6 +293,20 @@ export function createApplicationTools({
     markActions: drawMarkActions,
   });
   defer(() => drawTool?.destroy());
+  if (!isEmbedded()) {
+    defer(
+      installLiveRooms({
+        pinia: applicationPinia(),
+        viewer,
+        annotations,
+        manager: dataManager,
+        onActive(active) {
+          inLiveRoom = active;
+          smartLayersController?.syncPause();
+        },
+      }),
+    );
+  }
   // TOOLS ▸ Import: the person's own GeoJSON/KML/KMZ/GPX files, each its
   // own data source. They live for the page session, so the application
   // lifetime removes them and the drop listeners on the viewer container.

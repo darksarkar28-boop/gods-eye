@@ -485,7 +485,7 @@ export function createScreenAnnotationRenderer(
   // sampled), or null when it is not in view. A point of an arrow (`connector`)
   // is sampled even outside the view, so the visible end runs to the real
   // height of the hidden one.
-  function project(lon, lat, connector = false) {
+  function project(lon, lat, connector = false, liveDrawing = false) {
     if (!pose) return null;
     // Anchor at the real surface height (cached + validated), so marks sit on
     // the ground/building instead of at sea level. A kept height stays put
@@ -503,9 +503,13 @@ export function createScreenAnnotationRenderer(
       sample = connector || !rangeOutsideView(low, high);
       if (!sample && cached) cached.gen = projGen;
     }
-    const height = sample
-      ? groundHeight(lon, lat, key, cached)
-      : (cached?.h ?? null);
+    // Room callouts follow loaded terrain without a synchronous GPU read
+    // for every joining peer, move, rename or change of colour.
+    const height = liveDrawing
+      ? heightsOf(viewer).now({ lon, lat }, { against: 'terrain' })
+      : sample
+        ? groundHeight(lon, lat, key, cached)
+        : (cached?.h ?? null);
     const world = fromDegrees(lon, lat, height ?? 0);
     // Reject points behind the camera (they produce wrapped/extreme coords).
     if (behindEye(world)) return null;
@@ -719,7 +723,12 @@ export function createScreenAnnotationRenderer(
           group.display = 'none';
         }
       } else {
-        const p = project(anno.anchor.lon, anno.anchor.lat);
+        const p = project(
+          anno.anchor.lon,
+          anno.anchor.lat,
+          false,
+          anno.liveDrawing,
+        );
         if (p) {
           group.display = '';
           const baseDotR = anno.type === 'label' ? LABEL_DOT_R : DOT_R;

@@ -75,3 +75,315 @@ html:not([lang='en']) .cctv-cal-value {
   letter-spacing: 0.4px;
   color: #a8f7ff;
 }
+
+/* Camera wall. Keep a clear lane for the globe on either side. */
+.camera-wall {
+  --wall-line: rgba(155, 200, 214, 0.22);
+  --wall-ink: #e4f1f6;
+  position: fixed;
+  z-index: 171; /* Above both rails and the dock, below dialogs. */
+  top: max(72px, env(safe-area-inset-top));
+  left: max(12px, env(safe-area-inset-left));
+  display: flex;
+  flex-direction: column;
+  width: min(calc(12rem * var(--wall-columns) + 2rem), calc(50vw - 32px));
+  max-height: calc(100dvh - 152px);
+  padding: 10px;
+  gap: 8px;
+  box-sizing: border-box;
+  color: var(--wall-ink);
+  font: 12px/1.3 var(--font-sans);
+  background: rgba(7, 17, 26, 0.97);
+  border: 1px solid var(--wall-line);
+  border-radius: 14px;
+  box-shadow: 0 14px 46px #0008;
+  pointer-events: auto;
+  color-scheme: dark;
+}
+
+.camera-wall.is-right {
+  left: auto;
+  right: max(12px, env(safe-area-inset-right));
+}
+.camera-wall.is-collapsed {
+  width: min(21rem, 90vw);
+  padding-block: 6px;
+}
+.camera-wall header,
+.camera-wall__toolbar,
+.camera-wall__layouts,
+.camera-wall__pages,
+.camera-wall__controls {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.camera-wall header {
+  gap: 6px;
+}
+.camera-wall header > svg,
+.camera-wall__count {
+  color: var(--accent, #71e6ff);
+}
+.camera-wall header h3 {
+  font: 600 13px/1.25 var(--font-sans);
+  margin: 0;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.camera-wall__count,
+.camera-wall time,
+.camera-wall__pages {
+  font: 11px var(--font-mono);
+  white-space: nowrap;
+}
+.camera-wall__count {
+  margin-inline-end: auto;
+}
+.camera-wall time {
+  color: #abc1d1;
+  letter-spacing: 0.04em;
+}
+.camera-wall button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 28px;
+  min-width: 28px;
+  padding: 0 6px;
+  border-radius: 6px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+}
+.camera-wall button:hover:not(:disabled),
+.camera-wall button[aria-pressed='true'] {
+  background-color: #78dcff24;
+  color: #9aecff;
+  border-color: #7ad7ed4d;
+}
+.camera-wall button:focus-visible {
+  outline: 2px solid var(--accent, #7de2ff);
+  outline-offset: -2px;
+}
+.camera-wall button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.camera-wall header .ui-close-button {
+  font-size: 19px;
+}
+.camera-wall__toolbar {
+  flex-wrap: wrap;
+}
+.camera-wall__layouts {
+  background: #0004;
+  border-radius: 8px;
+  gap: 2px;
+  padding: 2px;
+  font: 12px var(--font-mono);
+}
+.camera-wall__layouts button {
+  padding-inline: 10px;
+}
+.camera-wall__pages button {
+  font-size: 18px;
+}
+.camera-wall .camera-wall__add {
+  margin-inline-start: auto;
+  background: #71e6ff18;
+  color: #91e8ff;
+  font-weight: 600;
+  padding-inline: 10px;
+}
+.camera-wall__content {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.camera-wall__scroll {
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.camera-wall__grid {
+  display: grid;
+  grid-template-columns: repeat(var(--wall-columns), minmax(0, 1fr));
+  min-width: calc(132px * var(--wall-columns));
+  gap: 5px;
+}
+.camera-wall__tile,
+.camera-wall__empty {
+  position: relative;
+  aspect-ratio: 1.52;
+  overflow: hidden;
+  color: var(--wall-ink);
+  border-radius: 7px;
+  background: #0d1f2b;
+  border: 1px solid var(--wall-line);
+  box-sizing: border-box;
+}
+.camera-wall__empty {
+  display: grid;
+  place-items: center;
+  color: #7797a9;
+  font: 12px var(--font-mono);
+  border-style: dashed;
+  background: #0c1923;
+}
+.camera-wall__empty button {
+  width: 100%;
+  height: 100%;
+}
+.camera-wall__tile.is-selected {
+  border-color: #74e6ff;
+}
+.camera-wall__tile video,
+.camera-wall__tile img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  background: #010609;
+  pointer-events: none;
+}
+.camera-wall .camera-wall__fly {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  text-align: start;
+  overflow: hidden;
+}
+.camera-wall__caption {
+  position: absolute;
+  inset: auto 0 0;
+  padding: 18px 6px 5px;
+  background: linear-gradient(transparent, rgba(0, 8, 14, 0.93) 46%);
+  color: #f4fbff;
+}
+.camera-wall__caption bdi {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-weight: 600;
+}
+.camera-wall__caption bdi + bdi {
+  font: 10px/1.25 var(--font-sans);
+  color: #c6dbe6;
+}
+.camera-wall__status {
+  position: absolute;
+  inset-block-start: 5px;
+  inset-inline-start: 5px;
+  max-width: calc(100% - 70px);
+  background: #000d;
+  padding: 3px 5px;
+  font: 10px/1.2 var(--font-mono);
+  color: #ffe5ad;
+  border-radius: 4px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.camera-wall__tile[data-state='playing'] .camera-wall__status {
+  color: #8aefcb;
+}
+.camera-wall__controls {
+  position: absolute;
+  inset-block-start: 3px;
+  inset-inline-end: 3px;
+  background: #020912cc;
+  border-radius: 6px;
+  gap: 0;
+}
+.camera-wall__controls button {
+  min-height: 26px;
+  min-width: 26px;
+  padding: 2px;
+  font-size: 18px;
+}
+.camera-wall .camera-wall__retry {
+  position: absolute;
+  top: 48%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  color: white;
+  background: #152a38;
+  border-color: var(--wall-line);
+}
+.camera-wall__picker {
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 6px;
+  background: #091722;
+  border: 1px solid var(--wall-line);
+  border-radius: 8px;
+}
+.camera-wall__search {
+  min-height: 30px;
+  padding-inline: 8px;
+  margin-bottom: 5px;
+  border: 1px solid var(--wall-line);
+  border-radius: 5px;
+  gap: 6px;
+}
+.camera-wall__search:focus-within {
+  border-color: #74e6ff;
+}
+.camera-wall__search > span {
+  font-size: 16px;
+  width: 1em;
+  overflow: hidden;
+}
+.camera-wall__search input {
+  color: inherit;
+  flex: 1;
+  font: inherit;
+  outline: none;
+}
+.camera-wall__picker > .ui-scroll {
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.camera-wall__picker button {
+  width: 100%;
+  justify-content: space-between;
+  gap: 8px;
+  text-align: start;
+  min-height: 36px;
+}
+.camera-wall__picker small {
+  color: #aac2d0;
+}
+.camera-wall__note {
+  margin: 0;
+  padding: 6px;
+  color: #ffe5ad;
+}
+@media (max-width: 780px) {
+  .camera-wall {
+    top: auto;
+    bottom: max(64px, env(safe-area-inset-bottom));
+    width: min(96vw, calc(100vw - 24px));
+    max-height: 52dvh;
+    padding: 7px;
+  }
+  .camera-wall header {
+    gap: 3px;
+  }
+  .camera-wall time {
+    display: none;
+  }
+  .camera-wall__layouts button {
+    padding-inline: 4px;
+  }
+}

@@ -32,6 +32,8 @@ import PinUndoNotice from './panels/PinUndoNotice.vue';
 import RadioStations from './panels/RadioStations.vue';
 import RadioMiniPlayer from './panels/RadioMiniPlayer.vue';
 import LocalReceiverPlayer from './panels/LocalReceiverPlayer.vue';
+import CameraWall from '../cctv/CameraWall.vue';
+import { useCameraWallStore } from '../stores/cameraWall.js';
 import DockedView from './panels/DockedView.vue';
 import CctvTools from './panels/CctvTools.vue';
 import { placeCctvTools, registerCctvToolsHome, returnCctvToolsHome } from '../cctvToolsPlacement.js';
@@ -287,6 +289,7 @@ const cameraSettingsAvailable = computed(() =>
   entityCard.value?.layerId === 'cctv' && Boolean(entityCard.value.identity?.id) && !entityCards.layerOff('cctv'),
 );
 const cctvState = useCctvStore();
+const cameraWall = useCameraWallStore();
 // The enlarged view belongs to the camera card set aside by the overview.
 const heldCameraId = computed(() =>
   shownCameraId.value === null && inlineCameraId.value && cctvState.previewPopups.includes(inlineCameraId.value)
@@ -1236,6 +1239,8 @@ watch(contextOpen, (open) => open || pinned.releaseNotice());
     <StreetLevelPhotoViewer />
   </div>
   <StreetLevelConsentNotice />
+
+  <CameraWall v-if="cameraWall.feeds.length" />
 
   <!-- alignCorner places the dock and mini player around the panel and HUD. -->
   <div ref="contextCorner" class="context-corner">

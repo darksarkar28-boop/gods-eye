@@ -19,7 +19,11 @@ import { sanitizeCctvRangeHeader } from './cctv/range.js';
 import { admitSameSiteKeyless } from './common/same-site.js';
 import { discardBody } from './common/http.js';
 import { PROXY_SIGNALS } from '../../src/localRequestGate.mjs';
-import { createHlsPuller, HlsCapacityError } from './cctv/stream.js';
+import {
+  createHlsPuller,
+  HlsCapacityError,
+  HLS_LIMITS,
+} from './cctv/stream.js';
 import { isMlitRiverAdjustmentImage } from './cctv/worldCameras.js';
 import { ottawaAuthorizedFrameUrl } from './cctv/ottawa.js';
 import {
@@ -46,7 +50,10 @@ const isPullableHlsUrl = (url) =>
  *
  * @returns {import('vite').Plugin}
  */
-export function cctvProxy({ sourceRoot = process.cwd() } = {}) {
+export function cctvProxy({
+  sourceRoot = process.cwd(),
+  cameraWall = false,
+} = {}) {
   const getCctvSources = createCctvCatalog({ sourceRoot });
   /** @type {Map<string,{id:string,status:string,sourceKind:string,label:string,message:string,updatedAt:number}>} */
   const health = new Map();
@@ -55,7 +62,11 @@ export function cctvProxy({ sourceRoot = process.cwd() } = {}) {
    * for any catalog the proxy can actually serve. */
   const HEALTH_MAX_ENTRIES = CCTV_MAX_SOURCES_CEILING;
   /** Live HLS strategies (see ./cctv/stream.js). Shared across dev and preview. */
-  const puller = createHlsPuller();
+  // Only the standalone wall needs up to 16 distinct cameras. A shared
+  // camera still costs one pull, with the same per-camera byte/lease caps.
+  const puller = createHlsPuller({
+    limits: cameraWall === true ? { ...HLS_LIMITS, sessions: 16 } : HLS_LIMITS,
+  });
   /**
    * Bounded transient image reuse keeps cadence-limited providers (World
    * stills, Ottawa's once-a-minute API) inside their refresh floor. The byte

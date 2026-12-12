@@ -17,6 +17,8 @@ import AirportLink from './AirportLink.vue';
 import LocalConditions from './LocalConditions.vue';
 import { contextNeedle, contextSearchText, matchesContextSearch } from '../../contextSearch.js';
 import { useStreetLevelStore } from '../../stores/streetLevel.js';
+import CameraWallIcon from '../../cctv/CameraWallIcon.vue';
+import { useCameraWallStore } from '../../stores/cameraWall.js';
 import { useCctvStore } from '../../stores/cctv.js';
 import { useDockedStore } from '../../stores/docked.js';
 import SpotConditions from './SpotConditions.vue';
@@ -188,6 +190,9 @@ function watchClearDay(layer, box) {
 
 // A matching frame can supply a label for the camera card.
 const cctv = useCctvStore();
+const wall = useCameraWallStore();
+const wallId = computed(() => card.value?.layerId === 'cctv' ? String(card.value.identity?.id ?? '') : '');
+const onWall = computed(() => wall.has(wallId.value));
 const { frame: cctvFrame } = storeToRefs(cctv);
 // The codes have their own line. Back, pins and Ask use the title with codes in brackets.
 const airportCodes = computed(() => card.value?.place?.airport
@@ -760,6 +765,12 @@ watch(
                 <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z" /></svg>
               </UiButton>
             </div>
+            <UiButton v-if="wallId && camera && !browserOnlyCamera" class="entity-card__action entity-card__action--wall"
+              :pressed="onWall" pressed-class="entity-card__action--on" :disabled="!onWall && (wall.full || wall.off)"
+              @click="onWall ? wall.remove(wallId) : wall.pin(wallId)">
+              <CameraWallIcon name="grid" />
+              {{ onWall ? t('Remove from wall') : wall.full ? t('Wall full') : t('Add to camera wall') }}
+            </UiButton>
             <UiButton v-if="imageryHereLabel" class="entity-card__action entity-card__action--imagery" data-imagery-here @click="openImageryHere">
               <UiIcon name="satellite_alt" :size="null" />{{ imageryHereLabel }}
             </UiButton>

@@ -58,6 +58,7 @@ function localProviderPlugins({
   gemini,
   nominatimStorageDir = NOMINATIM_CACHE_DIR,
   layerCountWarmup = true,
+  cameraWall = false,
 } = {}) {
   const countReaders = {};
   function withCount(layerId, provider) {
@@ -80,7 +81,7 @@ function localProviderPlugins({
     regionalBriefProxy(),
     geocodeProxy({ storageDir: nominatimStorageDir }),
     weatherEffectsProxy(),
-    withCount('cctv', cctvProxy({ sourceRoot: defaultSourceRoot })),
+    withCount('cctv', cctvProxy({ sourceRoot: defaultSourceRoot, cameraWall })),
     radioBrowserProxy(),
     gbfsProxy(),
     localReceiversProxy(),

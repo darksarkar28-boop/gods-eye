@@ -452,18 +452,25 @@ export function createControls({
     },
 
     /**
-     * A video camera's own stream, for a view that keeps playing it after the
-     * layer's projection lets it go (a docked camera with Cameras off). Null
-     * for a still camera, a browser-overlay camera or one the layer does not
-     * hold. The records stay while the layer is off.
+     * A registered stream for another view, such as a docked camera. The
+     * records stay while the layer is off. Returns null for still, overlay
+     * and unknown cameras.
      * @param {string} cameraId
+     * @param {{includeMjpeg?: boolean}} [options] Include image streams for
+     * views with native MJPEG support.
      * @returns {?{url: string, feedType: string}}
      */
-    streamSourceForCamera(cameraId) {
+    streamSourceForCamera(cameraId, { includeMjpeg = false } = {}) {
       const camera = layerState._recordById.get(String(cameraId))?.camera;
       if (!camera || parts.model.isBrowserOverlayCamera(camera)) return null;
       const feedType = parts.model.normalizeFeedType(camera.feedType);
-      if (!parts.model.isVideoFeedType(feedType)) return null;
+      // The wall can also play an MJPEG response in an image element.
+      // Existing video-only consumers still only receive video descriptors.
+      if (
+        !parts.model.isVideoFeedType(feedType) &&
+        !(includeMjpeg && feedType === 'mjpeg')
+      )
+        return null;
       return { url: source.getMediaUrl(camera), feedType };
     },
 

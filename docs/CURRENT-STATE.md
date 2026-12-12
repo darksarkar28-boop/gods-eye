@@ -1261,7 +1261,7 @@ something that stays put (`LocalConditions.vue`), its position and data
 source.
 Clicking the projected camera image, a coverage ray or the far-plane outline opens the owning camera card.
 
-There is no standalone CCTV panel. A picked camera opens its card with a
+A picked camera opens its Context card with a
 live frame, city and position. For video, the shared canvas moves into the
 image (`CctvPreview.vue`). City and position sit
 under its name. The source line names the provider and includes any distinct
@@ -1282,7 +1282,7 @@ camera, so showing the tab for a card left behind by auto-hop makes that
 card's camera active first. They go home before the tab's slot does (a
 search, another tab, another pick), and leaving the tab turns
 calibration's Adjust off.
-There is no camera picker: Nearby, the map, search, voice and the Data
+Nearby, the map, search, voice and the Data
 Layers row's ‹ Prev · Next › choose cameras. A camera someone picks (a click on the globe, voice,
 search or Context's lists) opens its card: the CCTV layer announces the pick
 (`gev:cctv-selected`, `src/ui/cctvEvents.js`) and the bridge selects it.
@@ -1291,7 +1291,9 @@ opening camera, one it restores from last time (`openingCamera` in its UI
 state) and timed auto-hop steps open no card. Voice's `cctv-panel`, "cameras" and "cctv" open
 Context; share links that carry CCTV panel state (code 3, `v`) decode and
 that state is ignored. The Dock is a button on a camera's card (pressed
-while docked; pressing again undocks). Card, Camera tools, Pinned tab and mini player
+while docked; pressing again undocks). **Add to camera wall** opens a separate
+grid with its own camera picker. The wall leaves Dock and Pinned intact.
+Card, Camera tools, Pinned tab and mini player
 buttons share one look: outlined rounded
 rectangles with uppercase mono labels, cyan when on, pressed or leading
 (`.gev-tool-button` and its `--gev-tool-*` tokens, `action-button.css`).
@@ -4707,6 +4709,39 @@ settings tab, offered only while Cameras is on and a camera's card is open
 (see Context panel above). Switching the layer off, from its row or anywhere
 else, takes the tab away.
 
+### Camera wall
+
+With Cameras on, pick a camera and choose **Add to camera wall** on its
+Context card. Use **Add camera** to find other registered feeds by name,
+city, provider or ID. Search returns the first 30 matches and skips pins
+already on the wall and browser-only cameras that require their own overlay.
+The grid grows from 2×2 to 3×3 to 4×4 for up to 16 pins. A smaller layout
+pages through the same set. Dock the wall on either side of the globe.
+On a narrow screen the grid scrolls in a bottom panel.
+
+Click a tile to fly the globe to its camera. An active tracking lock still
+takes priority. Videos start muted. Unmuting a tile silences the previous
+one, and **Mute all** silences the wall. Each tile shows the camera, source
+and playback state. **Retry** restarts only that player.
+
+The wall uses one UTC clock. It aligns looping MP4 and WebM clips by playback
+phase, and corrects large HLS drift against each stream's own live window.
+Independent providers have different capture times and delays, so matching
+frames across sources is not guaranteed. MJPEG updates as images arrive.
+Still cameras show labeled snapshots at the source cadence, at least ten
+seconds apart, using the live-only frame path.
+
+Hidden pages, a collapsed wall, switching Cameras off and hiding the tab
+release wall players and their leases. Returning resumes muted. Close clears
+the pins. Wall state stays in memory for the current app session.
+
+After a production build, run `node scripts/qa-camera-wall.mjs` with Chromium
+and ffmpeg (libvpx and libopus) installed. It exercises the camera card, 16
+distinct media routes, audio, globe flight, layout changes and cleanup with
+local fixtures.
+
+### Camera capture time
+
 A camera source may give each frame's capture time: one that sets
 `framesCarryTime: true` answers its frame URLs with the time in milliseconds
 since the epoch in an `X-CCTV-Frame-Time` header (listed in
@@ -4763,7 +4798,9 @@ and serves local leased playlists and segments. It downloads complete segments
 without forwarding a browser Range header. Its per-segment streamed-byte cap
 is 8 MiB, as Giroc's roughly ten-second 2702×1520 segments can pass 4 MiB (one
 measured 6,437,120 bytes). Retained data is capped at 24 MiB and 12 segments
-per session, with two sessions maximum. The puller refuses redirects, pins the
+per session. The standalone app allows 16 distinct HLS cameras across the
+wall and other viewers combined. The reusable provider defaults to two.
+The puller refuses redirects, pins the
 origin, and applies its timeouts and lease expiry.
 
 ## NYC DOT TMC CCTV source pack
@@ -11331,8 +11368,9 @@ and abort on release/shutdown. No disk store or background sweep exists while
 inactive. The panel paints the same video at at most 640px/15 fps; collapse stops
 its paint loop. Camera deactivation destroys the decoder, and fatal playback
 errors revert to the labeled frame fallback. Camera changes clear the old panel
-frame. hls.js is imported only when an HLS camera starts. Two live sessions may
-coexist with at most eight independent consumer leases each; no-access lease
+frame. hls.js is imported only when an HLS camera starts. The standalone app allows
+16 concurrent HLS sessions and the reusable provider defaults to two.
+Each session supports at most eight independent consumer leases. Idle lease
 expiry is 15 seconds. A viewer refused because every lease or session slot is
 taken gets 503 with `Retry-After: 2` and leaves the camera's health unchanged;
 so does its frame fallback, since an HLS camera without a snapshot has no frame

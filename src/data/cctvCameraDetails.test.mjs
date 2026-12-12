@@ -107,3 +107,21 @@ test('a picked camera opens a real card from the Cameras layer', async (t) => {
   assert.equal(cards.card?.lat, 30.2685);
   assert.equal(cards.cameraDetails('atx-1')?.provider, 'TxDOT');
 });
+
+test('the wall can request a registered MJPEG route without changing video-only callers', (t) => {
+  t.after(() => _setCctvCoverageStateForTest({ enabled: false }));
+  _setCctvCoverageStateForTest({
+    records: [
+      { camera: { id: 'sample/a', feedType: 'mjpg' } },
+      { camera: { id: 'overlay', feedType: 'mp4', sourceKind: 'quebec-road' } },
+      { camera: { id: 'still', feedType: 'image' } },
+    ],
+  });
+  const options = { includeMjpeg: true };
+  assert.equal(cctvLayer.streamSourceForCamera('sample/a'), null);
+  const stream = cctvLayer.streamSourceForCamera('sample/a', options);
+  assert.equal(stream.feedType, 'mjpeg');
+  assert.equal(stream.url.split('?')[0], '/api/cctv/media/sample%2Fa');
+  for (const id of ['overlay', 'still', 'unknown'])
+    assert.equal(cctvLayer.streamSourceForCamera(id, options), null);
+});

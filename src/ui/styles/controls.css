@@ -657,6 +657,11 @@ html:not([lang='en']) .pp-slider-row > .pp-slider-mini-label {
 .draw-mark-row {
   flex-wrap: wrap;
 }
+/* A pending or unavailable icon font leaves long glyph names such as
+   notifications_active. Keep them from taking clicks on adjacent actions. */
+.draw-mark-row .geo-import-action {
+  overflow: hidden;
+}
 .draw-mark-swatch {
   flex: 0 0 10px;
   width: 10px;

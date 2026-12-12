@@ -441,6 +441,38 @@ try {
   await shot('01-area-with-label');
 
   // ── the row's own controls: recolour, hide and show, fly to ─────────────
+  // Reproduce a missing icon font even on hosts that can load it. A long
+  // fallback name must not take the click meant for a neighbouring button.
+  const missedActions = await page.$eval(
+    rowControl(areaId, 'action-watch-zone'),
+    (watch) => {
+      const row = watch.closest('[data-mark-id]');
+      const fallback = document.createElement('style');
+      fallback.textContent =
+        '#draw-mark-list .material-symbols-outlined { font-family: monospace !important; }';
+      document.head.append(fallback);
+      try {
+        watch.scrollIntoView({ block: 'center', behavior: 'instant' });
+        return [...row.querySelectorAll('.geo-import-action')]
+          .filter((button) => {
+            const { x, y, width, height } = button.getBoundingClientRect();
+            const hit = document.elementFromPoint(
+              x + width / 2,
+              y + height / 2,
+            );
+            return !button.contains(hit);
+          })
+          .map((button) => button.dataset.control);
+      } finally {
+        fallback.remove();
+      }
+    },
+  );
+  check(
+    'area controls including Watch Zone receive their own clicks without the icon font',
+    missedActions.length === 0,
+    JSON.stringify(missedActions),
+  );
   const markState = (id) =>
     page.evaluate((id) => {
       const mark = window.__gevAnnotations.list().find((m) => m.id === id);

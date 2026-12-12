@@ -246,6 +246,7 @@ export function createApplicationTools({
     tileset,
     placeSearch,
     resolver: operations.annotationResolver,
+    cancelDrawing: () => drawTool?.cancel(),
   });
   defer(() => {
     if (window.__gevAnnotations === annotations) delete window.__gevAnnotations;

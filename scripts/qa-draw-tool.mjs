@@ -796,6 +796,23 @@ try {
   const drewAgain = await waitForMarks(1);
   check('a shape can be drawn again after a reload', drewAgain);
 
+  // A saved watch owns its polygon independently of the drawing on the map.
+  const [watchedMark] = await rowIds();
+  await page.click(rowControl(watchedMark, 'action-watch-zone'));
+  const saveWatch = '#watch-zone-editor .watch-zone-btn.primary';
+  await page.waitForSelector(saveWatch, { visible: true });
+  await page.click(saveWatch);
+  await page.waitForFunction(
+    () => !document.getElementById('watch-zone-editor'),
+  );
+  const saved = await page.evaluate(
+    () => window.__gevDrawTool.watchZones.snapshot().zones[0],
+  );
+  check(
+    'saving a drawn polygon creates a Watch Zone for that mark',
+    saved?.markId === watchedMark && saved?.geometry?.type === 'Polygon',
+  );
+
   // Enter belongs to whatever the keyboard is on. With Clear focused it must
   // PRESS CLEAR — the shape in progress goes, and so does the mark already on
   // the board — and it must NOT quietly finish a second shape.
@@ -803,7 +820,7 @@ try {
   await clickWorld(690, 320);
   await clickWorld(670, 500);
   const beforeButtonEnter = await drawState();
-  await page.focus('#draw-clear');
+  await page.focus('#gev-anno-clear');
   await page.keyboard.press('Enter');
   await wait(600);
   const afterButtonEnter = await drawState();
@@ -818,6 +835,16 @@ try {
       '(a finish would have made it 2 marks)',
   );
 
+  const retained = await page.evaluate(
+    (id) => window.__gevDrawTool.watchZones.getZone(id),
+    saved?.id,
+  );
+  check(
+    'clearing the map detaches the Watch Zone and preserves its saved polygon',
+    retained?.markId === null &&
+      JSON.stringify(retained.geometry) === JSON.stringify(saved.geometry),
+  );
+
   // Put one back so the Clear BUTTON check below has something to remove.
   await clickWorld(420, 280);
   await clickWorld(700, 300);
@@ -827,7 +854,7 @@ try {
     'a shape can be drawn after the board was cleared from the keyboard',
     await waitForMarks(1),
   );
-  await page.click('#draw-clear');
+  await page.click('#gev-anno-clear');
   await wait(400);
   const cleared = await drawState();
   check(

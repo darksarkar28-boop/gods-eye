@@ -922,6 +922,29 @@ workflow here"); it has no weather or daylight strip. Each shape's row in
 Draw has a Details button that opens the card again. Renaming or reshaping
 the shape reads the card again, and removing the shape closes it.
 
+Tools ▸ Draw ▸ Watch Zones saves an area's geometry and one or more rules
+in the current browser. Active Fires uses minimum fire radiative power (MW)
+and confidence, Earthquakes uses minimum magnitude and optional maximum
+depth (km), and News matches any or all comma-separated keywords against
+loaded geotagged reports. Blank keywords match any geotagged report.
+This covers the hazard and news portion of Y1-10 in #1. Other trigger
+families remain outside this change.
+
+Only enabled live layers in the open tab supply data. The engine checks a
+layer update and polls every 10 seconds as a fallback. The 30-second target
+starts when a matching record reaches a foreground tab. Provider publication,
+network delay, unloaded news pages and suspended tabs can delay or prevent
+an alert. Check the source status in Draw for incomplete or unavailable
+coverage. Each zone suppresses a repeated rule and record for 60 seconds by
+default. The latest 200 alerts stay in memory until cleared or the tab closes.
+
+After a reload or a board clear, a saved zone can still be edited, paused,
+framed or removed from the zone list. Deleting a single drawing removes its
+currently linked zone. A new drawing cannot take over a zone from an earlier
+visit. If saving fails, keep the tab open and retry after restoring storage.
+If another tab changed the saved list, preserve your edits separately before
+reloading. There is no server sync.
+
 Workflows lists the registered analysis workflows (docs/TOOLS.md, "Workflows
 and runs") as rows, one per workflow, like Draw's. Pressing a row opens its
 Setup in Context ▸ Runs (`RunSetup.vue`) and keeps the row pressed while it

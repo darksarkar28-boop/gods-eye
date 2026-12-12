@@ -4,7 +4,8 @@ import '../testSupport/registerDom.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createPinia } from 'pinia';
-import { createApp, h, nextTick } from 'vue';
+import { bindLocale, setLocale } from '../i18n/index.js';
+import { createApp, h, nextTick, ref } from 'vue';
 import { useDisplayStore } from './stores/display.js';
 import DisplayPanel from './views/panels/DisplayPanel.vue';
 import DrawControls from './views/panels/DrawControls.vue';
@@ -484,6 +485,119 @@ test('DISPLAY no longer holds Draw or Import', (t) => {
   const { $ } = fixture(t);
   for (const id of ['draw-toggle', 'draw-mode-row', 'geo-import-button'])
     assert.equal($(id), null, `${id} moved to TOOLS`);
+});
+
+test('the watch-zone editor saves the selected confidence and news matching mode', async (t) => {
+  const { store, $ } = fixture(t, UtilitiesTools);
+  let saved;
+  store.connect({
+    saveWatchZone: (zone) => {
+      saved = zone;
+    },
+  });
+  store.publishDraw({ marks: [], watchZones: { editingMarkId: 'area-1' } });
+  await nextTick();
+  const editor = $('watch-zone-editor');
+  const [, confidence] = editor.querySelectorAll('select');
+  confidence.value = 'high';
+  confidence.dispatchEvent(new Event('change', { bubbles: true }));
+  await nextTick();
+  editor.querySelector('.watch-zone-actions button').click();
+  await nextTick();
+  const kind = editor.querySelectorAll('select')[2];
+  kind.value = 'news';
+  kind.dispatchEvent(new Event('change', { bubbles: true }));
+  await nextTick();
+  const all = editor.querySelector('input[type="checkbox"]');
+  all.checked = true;
+  all.dispatchEvent(new Event('change', { bubbles: true }));
+  await nextTick();
+  const keywords = editor.querySelector(
+    '.watch-zone-rule-fields input[type="text"]',
+  );
+  keywords.value = 'rain, flood';
+  keywords.dispatchEvent(new Event('input', { bubbles: true }));
+  await nextTick();
+  editor.querySelector('.watch-zone-btn.primary').click();
+  assert.equal(saved.markId, 'area-1');
+  assert.deepEqual(
+    saved.rules.map((rule) => rule.kind),
+    ['fire', 'news'],
+  );
+  assert.equal(saved.rules[0].minConfidence, 'high');
+  assert.equal(saved.rules[1].matchAll, true);
+  assert.equal(saved.rules[1].keywords, 'rain, flood');
+});
+
+test('a restored Watch Zone stays editable through feed and locale updates', async (t) => {
+  bindLocale(ref('en'));
+  t.after(() => setLocale('en'));
+  const { store, $ } = fixture(t, UtilitiesTools);
+  let saved,
+    editing,
+    retry = 0;
+  store.connect({
+    saveWatchZone: (input) => {
+      saved = input;
+    },
+    openWatchZoneEditor: (id) => {
+      editing = id;
+    },
+    retryWatchZoneSave: () => {
+      retry++;
+    },
+  });
+  const zone = {
+    id: 'saved',
+    name: 'South',
+    color: 'green',
+    enabled: false,
+    markId: null,
+    rules: [{ id: 'r', kind: 'earthquake', minMagnitude: 5, maxDepthKm: 18 }],
+  };
+  const publish = (extra) =>
+    store.publishDraw({
+      marks: [],
+      watchZones: { zones: [zone], ...extra },
+    });
+  publish({ storageStatus: 'unsaved', coverage: { fire: 'stale' } });
+  await nextTick();
+  const panel = $('watch-zones-panel');
+  assert.match(panel.textContent, /unsaved/);
+  assert.match(panel.textContent, /Active Fires · Stale/);
+  panel.querySelector('[role="status"] button').click();
+  assert.equal(retry, 1);
+  panel.querySelector('[aria-label="Edit Watch Zone"]').click();
+  assert.equal(editing, 'saved');
+  publish({ editingZoneId: editing });
+  await nextTick();
+  const editor = $('watch-zone-editor');
+  const [magnitude, depth] = editor.querySelectorAll('input[type="number"]');
+  assert.equal(magnitude.value, '5');
+  assert.equal(depth.value, '18');
+  assert.match(magnitude.labels[0].textContent, /Min magnitude/);
+  assert.match(depth.labels[0].textContent, /Max depth/);
+  const save = editor.querySelector('.watch-zone-btn.primary');
+  magnitude.value = '';
+  magnitude.dispatchEvent(new Event('input', { bubbles: true }));
+  await nextTick();
+  assert.equal(save.disabled, true);
+  magnitude.value = '4.8';
+  magnitude.dispatchEvent(new Event('input', { bubbles: true }));
+  publish({ editingZoneId: editing, storageStatus: 'saved' });
+  await setLocale('es');
+  await nextTick();
+  assert.match(panel.querySelector('.watch-zone-rules').textContent, /Sismo/);
+  assert.equal(magnitude.value, '4.8');
+  assert.ok(!magnitude.labels[0].textContent.includes('Min magnitude'));
+  assert.equal(panel.querySelector('.watch-zone-warning'), null);
+  save.click();
+  assert.equal(saved.id, zone.id);
+  assert.equal(saved.markId, null);
+  assert.equal(saved.rules[0].id, 'r');
+  assert.equal(saved.rules[0].minMagnitude, 4.8);
+  assert.equal(saved.rules[0].maxDepthKm, 18);
+  assert.equal(zone.rules[0].minMagnitude, 5);
 });
 
 test('the Draw controls render what the draw tool publishes', async (t) => {

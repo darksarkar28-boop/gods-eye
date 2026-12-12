@@ -30,6 +30,7 @@ export function initAnnotations({
   tileset = null,
   placeSearch,
   resolver,
+  cancelDrawing,
 }) {
   // World-space footprint draping; clamped marks can use the photoreal tiles.
   if (tileset) tileset.enableCollision = true;
@@ -97,6 +98,12 @@ export function initAnnotations({
     });
   };
 
+  // Explicit board clears also discard the unfinished polygon. The engine
+  // owns placed marks and Undo, while Draw owns the in-progress vertices.
+  const clearAll = () => {
+    cancelDrawing?.();
+    engine.clear();
+  };
   store.connectHudActions({
     keep: (id) => {
       if (id) engine.keep(id);
@@ -104,9 +111,7 @@ export function initAnnotations({
     dismissTransient: (id) => {
       if (id) engine.remove(id);
     },
-    clearAll: () => {
-      engine.clear();
-    },
+    clearAll,
     undoClear: () => {
       stopUndoTimer();
       engine.undoClear();
@@ -142,7 +147,7 @@ export function initAnnotations({
     ) {
       if (engine.count() > 0) {
         event.preventDefault();
-        engine.clear();
+        clearAll();
       }
       return;
     }

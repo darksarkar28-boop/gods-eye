@@ -24,6 +24,8 @@ import { useStoriesStore } from '../ui/stores/stories.js';
 import { SceneDirector } from '../scenes/director.js';
 import { initAnnotations } from '../annotations/index.js';
 import { initDrawTool } from '../annotations/drawTool.js';
+import { createWatchZoneEngine } from '../annotations/watchZones.js';
+import { createLiveStreamReader } from '../annotations/watchZoneStreams.js';
 import {
   claimPointer,
   isPointerFree,
@@ -244,6 +246,7 @@ export function createApplicationTools({
     tileset,
     placeSearch,
     resolver: operations.annotationResolver,
+    cancelDrawing: () => drawTool?.cancel(),
   });
   defer(() => {
     if (window.__gevAnnotations === annotations) delete window.__gevAnnotations;
@@ -281,6 +284,25 @@ export function createApplicationTools({
   // goes through the shell's navigation policy, as Import's does.
   // `drawMarkActions` are an application's own buttons on a drawn area's or
   // line's row (annotations/drawMarks.js); the standalone shell adds none.
+  const watchZones = createWatchZoneEngine({
+    readStreams: createLiveStreamReader(dataManager),
+  });
+  watchZones.onTrigger((ev, index, count) => {
+    // One toast per poll, even when a new region contains thousands of fires.
+    if (index > 0) return;
+    if (count > 1) {
+      styleManager._showToast?.(t('Watch Alerts') + ' · ' + count);
+      return;
+    }
+    styleManager._showToast?.(
+      t('Watch Zone {zone}: {entity}', {
+        zone: ev.zoneName,
+        entity: ev.entityLabel,
+      }),
+    );
+  });
+  watchZones.start();
+  defer(() => watchZones.destroy());
   const drawTool = initDrawTool({
     viewer,
     annotations,
@@ -288,6 +310,7 @@ export function createApplicationTools({
     publish: (view) => displayStore.publishDraw(view),
     connect: connectDisplay,
     markActions: drawMarkActions,
+    watchZones,
   });
   defer(() => drawTool?.destroy());
   // TOOLS ▸ Import: the person's own GeoJSON/KML/KMZ/GPX files, each its

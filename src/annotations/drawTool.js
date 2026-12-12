@@ -60,6 +60,7 @@ import {
   drawMarkActions,
   drawMarkActionsFor,
   drawMarkFallbackName,
+  drawMarkGeometry,
   presentDrawMarks,
 } from './drawMarks.js';
 
@@ -118,8 +119,33 @@ export function initDrawTool({
   publish = () => {},
   connect = () => () => {},
   markActions = [],
+  watchZones = null,
 }) {
-  const rowActions = drawMarkActions(markActions);
+  let editingWatchMarkId = null;
+  let editingZoneId = null;
+
+  function editZone(markId = null, zoneId = null) {
+    editingWatchMarkId = markId;
+    editingZoneId = zoneId;
+    present();
+  }
+  const builtinWatchAction = watchZones
+    ? [
+        {
+          id: 'watch-zone',
+          icon: 'notifications_active',
+          shapes: ['area'],
+          label: (name) => t('Watch Zone for {name}', { name }),
+          run: ({ id }) => {
+            const zone = watchZones.getZoneByMarkId(id);
+            if (editingWatchMarkId === id) editZone();
+            else editZone(id, zone?.id ?? null);
+            return zone ? t('Watch Zone') : '';
+          },
+        },
+      ]
+    : [];
+  const rowActions = drawMarkActions([...builtinWatchAction, ...markActions]);
   // What a row action said last on each drawn shape: `{ run, busy, text }`.
   const notes = new Map();
   let noteRun = 0;
@@ -188,6 +214,15 @@ export function initDrawTool({
       hint,
       totalCount: marks.length,
       marks: presentDrawMarks(marks, rowActions, notes),
+      ...(watchZones
+        ? {
+            watchZones: {
+              ...watchZones.snapshot(),
+              editingMarkId: editingWatchMarkId,
+              editingZoneId,
+            },
+          }
+        : {}),
     });
   };
   // The hint is kept as the call that words it, so a language switch can
@@ -479,7 +514,11 @@ export function initDrawTool({
     if (!active || destroyed || typingElsewhere(event)) return;
     // Keys on the shape list's own controls are the list's (Esc closes a
     // colour picker there), not the drawing's.
-    if (event.target?.closest?.('#draw-mark-list')) return;
+    if (
+      event.target?.closest?.('#draw-mark-list') ||
+      event.target?.closest?.('#watch-zones-panel')
+    )
+      return;
     // Enter goes to finish() once a shape has been started; finish() owns the
     // decision and says WHY it refused. Swallowing the key on a degenerate
     // shape left the person pressing Enter at a silent panel. A focused button
@@ -658,6 +697,53 @@ export function initDrawTool({
       syncPreview();
     }
   }
+  /** Save or update a Watch Zone from a drawn polygon mark (or explicit geometry). */
+  function saveWatchZoneForMark(input = {}) {
+    if (!watchZones) return null;
+    const zoneId = input.id ?? editingZoneId;
+    const existing = zoneId ? watchZones.getZone(zoneId) : null;
+    if (zoneId && !existing) return null;
+    const markId = existing
+      ? existing.markId
+      : (input.markId ?? editingWatchMarkId);
+    if (existing && input.markId && input.markId !== markId) return null;
+    const mark = markId
+      ? (annotations.list?.() || []).find(
+          (entry) => entry.id === markId && entry.manual === true,
+        )
+      : null;
+    const geometry =
+      input.geometry || (mark ? drawMarkGeometry(mark) : existing?.geometry);
+    if (!geometry) return null;
+    const zone = watchZones.upsertZone({
+      id: zoneId,
+      markId,
+      name:
+        (typeof input.name === 'string' && input.name.trim()) ||
+        existing?.name ||
+        mark?.name ||
+        (mark ? drawMarkFallbackName(mark) : t('Watch Zone')),
+      color: input.color || existing?.color || mark?.color || 'amber',
+      enabled: input.enabled ?? existing?.enabled ?? true,
+      geometry,
+      rules: Array.isArray(input.rules) ? input.rules : (existing?.rules ?? []),
+      cooldownMs: input.cooldownMs ?? existing?.cooldownMs,
+    });
+    if (!zone) return null;
+    editingWatchMarkId = null;
+    editingZoneId = null;
+    if (zone.markId) {
+      notes.set(zone.markId, {
+        run: ++noteRun,
+        busy: false,
+        text: noteText(zone.enabled ? t('Watch Zone active') : t('Paused')),
+      });
+    }
+    watchZones.evaluateNow?.();
+    present();
+    return zone;
+  }
+
   const disconnect = connect({
     toggleDraw: () => setActive(!active),
     setDrawShape: chooseShape,
@@ -666,20 +752,86 @@ export function initDrawTool({
       present();
       syncPreview();
     },
-    renameDrawMark: (id, name) => annotations.restyle?.(id, { name }),
-    recolorDrawMark: (id, next) => annotations.restyle?.(id, { color: next }),
+    renameDrawMark: (id, name) => {
+      annotations.restyle?.(id, { name });
+      watchZones?.syncMark?.(id, { name });
+    },
+    recolorDrawMark: (id, next) => {
+      annotations.restyle?.(id, { color: next });
+      watchZones?.syncMark?.(id, { color: next });
+    },
     toggleDrawMark: (id) => {
       const mark = annotations.list?.().find((entry) => entry.id === id);
       if (mark) annotations.setHidden?.(id, !mark.hidden);
     },
     flyToDrawMark: flyToMark,
-    removeDrawMark: (id) => annotations.remove?.(id),
+    removeDrawMark: (id) => {
+      const zone = watchZones?.getZoneByMarkId(id);
+      if (annotations.remove?.(id) === false) return;
+      if (editingWatchMarkId === id) editZone();
+      if (zone) watchZones.removeZone(zone.id);
+    },
     runDrawMarkAction: runMarkAction,
+    openWatchZoneEditor: (zoneId) => {
+      const zone = watchZones?.getZone(zoneId);
+      if (zone) editZone(zone.markId, zone.id);
+    },
+    closeWatchZoneEditor: () => editZone(),
+    saveWatchZone: saveWatchZoneForMark,
+    retryWatchZoneSave: () => watchZones?.retrySave(),
+    toggleWatchZone: (zoneId) => {
+      const zone = watchZones?.getZone(zoneId);
+      if (!zone) return;
+      if (zone.markId) {
+        notes.set(zone.markId, {
+          run: ++noteRun,
+          busy: false,
+          text: noteText(zone.enabled ? t('Paused') : t('Watch Zone active')),
+        });
+      }
+      watchZones.setZoneEnabled(zoneId, !zone.enabled);
+      watchZones.evaluateNow();
+    },
+    removeWatchZone: (zoneId) => {
+      const zone = watchZones?.getZone(zoneId);
+      if (zone?.markId) notes.delete(zone.markId);
+      if (editingZoneId === zoneId) editZone();
+      return watchZones?.removeZone(zoneId);
+    },
+    evaluateWatchZones: () => watchZones?.evaluateNow?.(),
+    acknowledgeWatchEvent: (eventId) => watchZones?.acknowledgeEvent?.(eventId),
+    acknowledgeAllWatchEvents: () => watchZones?.acknowledgeAll?.(),
+    clearWatchEvents: () => watchZones?.clearEvents?.(),
+    flyToWatchZone: (zoneId) => {
+      const zone = watchZones?.getZone?.(zoneId);
+      if (!zone) return false;
+      if (zone.markId) return flyToMark(zone.markId);
+      const { type, coordinates } = zone.geometry;
+      const ring =
+        type === 'Polygon'
+          ? coordinates[0]
+          : coordinates.flatMap((poly) => poly[0]);
+      const frame = () => annotations.frameRing?.(ring) ?? false;
+      return typeof navigation?.runImmediateNavigation === 'function'
+        ? navigation.runImmediateNavigation('drawing', frame) !== false
+        : frame();
+    },
   });
   // The rows follow the board: a shape drawn, renamed, hidden or removed
   // here, by voice or by a clear.
   const offBoard =
     annotations.onChange?.(() => {
+      if (destroyed) return;
+      if (watchZones) {
+        const ids = new Set((annotations.list?.() ?? []).map((m) => m.id));
+        watchZones.detachMissingMarks(ids);
+        if (editingWatchMarkId && !ids.has(editingWatchMarkId))
+          editingWatchMarkId = null;
+      }
+      present();
+    }) || (() => {});
+  const offWatchZones =
+    watchZones?.subscribe?.(() => {
       if (!destroyed) present();
     }) || (() => {});
   setHint(() => drawHint(null));
@@ -706,6 +858,8 @@ export function initDrawTool({
     },
     flyToMark,
     runMarkAction,
+    saveWatchZone: saveWatchZoneForMark,
+    watchZones,
     /** Test seam: add a vertex from lon/lat as if it had been clicked. */
     addVertex(lon, lat, height = 0) {
       if (!session) return false;
@@ -750,6 +904,7 @@ export function initDrawTool({
       destroyed = true;
       offLocale();
       offBoard();
+      offWatchZones();
       disconnect();
       releaseSceneHandler();
       releasePointer(lease);

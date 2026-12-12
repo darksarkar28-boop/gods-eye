@@ -5,6 +5,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as Cesium from 'cesium';
+import { createWatchZoneEngine } from './watchZones.js';
 import { initDrawTool } from './drawTool.js';
 import {
   isPointerFree,
@@ -217,6 +218,7 @@ function fakeAnnotations() {
 
 /** Stand up a tool against fresh doubles, with globals restored afterwards. */
 function harness({
+  watchZones = null,
   navigation = null,
   beforeInput = () => {},
   markActions = [],
@@ -242,6 +244,7 @@ function harness({
   // The controls' actions, as the display store holds them.
   const controls = { actions: null };
   const tool = initDrawTool({
+    watchZones,
     viewer,
     annotations,
     navigation,
@@ -1039,20 +1042,17 @@ test('Backspace on the page removes the last vertex', () => {
 test("keys on the shape list are the list's, not the drawing's", async () => {
   const h = harness();
   try {
-    const listButton = new FakeElement('BUTTON');
-    listButton.closest = (selector) =>
-      selector === '#draw-mark-list' ? {} : null;
     const elsewhere = new FakeElement('INPUT', 'gev-omnibar-input');
     h.act('toggleDraw');
     h.tool.addVertex(-97.75, 30.26);
     h.tool.addVertex(-97.74, 30.26);
-    h.documentDouble.emit('keydown', { key: 'Escape', target: listButton });
-    assert.equal(
-      h.tool.session.vertices.length,
-      2,
-      'Escape in the list keeps the shape',
-    );
-    assert.equal(h.tool.active, true, 'and keeps Draw on');
+    for (const panel of ['#draw-mark-list', '#watch-zones-panel']) {
+      const button = new FakeElement('BUTTON');
+      button.closest = (selector) => (selector === panel ? button : null);
+      h.documentDouble.emit('keydown', { key: 'Escape', target: button });
+      assert.equal(h.tool.session.vertices.length, 2, panel + ' keeps the shape');
+      assert.equal(h.tool.active, true, panel + ' keeps Draw on');
+    }
     h.documentDouble.emit('keydown', { key: 'Enter', target: elsewhere });
     await Promise.resolve();
     assert.equal(
@@ -1257,5 +1257,89 @@ test('Esc mid-drag drops the shape and lets the camera go', async () => {
     assert.equal(h.annotations.calls.annotate.length, 0);
   } finally {
     h.restore();
+  }
+});
+
+test('editing a paused zone and removing a recycled drawing preserve the saved polygon', () => {
+  const values = new Map();
+  const storage = {
+    getItem: (k) => values.get(k),
+    setItem: (k, v) => values.set(k, v),
+  };
+  const first = createWatchZoneEngine({ storage });
+  const geometry = {
+    type: 'Polygon',
+    coordinates: [
+      [
+        [0, 0],
+        [1, 0],
+        [1, 1],
+        [0, 0],
+      ],
+    ],
+  };
+  const a = first.upsertZone({
+    name: 'First',
+    markId: 'anno-1',
+    geometry,
+    color: 'green',
+    cooldownMs: 9000,
+    rules: [{ kind: 'news', keywords: 'weather' }],
+  });
+  first.setZoneEnabled(a.id, false);
+  first.destroy();
+
+  const watchZones = createWatchZoneEngine({ storage });
+  const unchanged = structuredClone(watchZones.getZone(a.id));
+  const h = harness({ watchZones });
+  try {
+    const board = h.annotations;
+    let framed;
+    board.frameRing = (ring) => {
+      framed = ring;
+      return true;
+    };
+    board.marks.push({
+      type: 'area',
+      manual: true,
+      id: 'anno-1',
+      name: 'Second',
+      ring: [
+        [5, 5],
+        [6, 5],
+        [6, 6],
+      ],
+    });
+    board.changed();
+    assert.equal(h.act('runDrawMarkAction', 'anno-1', 'watch-zone'), true);
+    assert.equal(h.shown.view.watchZones.editingZoneId, null);
+    const b = h.act('saveWatchZone', {
+      rules: [{ kind: 'fire', minFrpMw: 75 }],
+    });
+    assert.notEqual(a.id, b.id);
+    assert.equal(watchZones.listZones().length, 2);
+    h.act('openWatchZoneEditor', b.id);
+    h.act('saveWatchZone', { name: 'Changed' });
+    h.act('removeDrawMark', 'anno-1');
+    assert.equal(watchZones.getZone(b.id), null);
+    assert.deepEqual(watchZones.getZone(a.id), unchanged);
+    assert.equal(h.act('flyToWatchZone', a.id), true);
+    assert.deepEqual(framed, geometry.coordinates[0]);
+    assert.deepEqual(board.calls.frame, []);
+    h.act('openWatchZoneEditor', a.id);
+    assert.equal(h.shown.view.watchZones.editingZoneId, a.id);
+    assert.equal(h.shown.view.watchZones.editingMarkId, null);
+    const edited = h.act('saveWatchZone', { id: a.id, name: 'Renamed' });
+    assert.equal(edited.enabled, false);
+    assert.equal(edited.color, 'green');
+    assert.equal(edited.cooldownMs, 9000);
+    assert.deepEqual(edited.rules, a.rules);
+    const next = createWatchZoneEngine({ storage });
+    assert.deepEqual(next.listZones(), [edited]);
+    next.destroy();
+  } finally {
+    h.tool.destroy();
+    h.restore();
+    watchZones.destroy();
   }
 });

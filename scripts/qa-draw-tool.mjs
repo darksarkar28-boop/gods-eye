@@ -441,6 +441,38 @@ try {
   await shot('01-area-with-label');
 
   // ── the row's own controls: recolour, hide and show, fly to ─────────────
+  // Reproduce a missing icon font even on hosts that can load it. A long
+  // fallback name must not take the click meant for a neighbouring button.
+  const missedActions = await page.$eval(
+    rowControl(areaId, 'action-watch-zone'),
+    (watch) => {
+      const row = watch.closest('[data-mark-id]');
+      const fallback = document.createElement('style');
+      fallback.textContent =
+        '#draw-mark-list .material-symbols-outlined { font-family: monospace !important; }';
+      document.head.append(fallback);
+      try {
+        watch.scrollIntoView({ block: 'center', behavior: 'instant' });
+        return [...row.querySelectorAll('.geo-import-action')]
+          .filter((button) => {
+            const { x, y, width, height } = button.getBoundingClientRect();
+            const hit = document.elementFromPoint(
+              x + width / 2,
+              y + height / 2,
+            );
+            return !button.contains(hit);
+          })
+          .map((button) => button.dataset.control);
+      } finally {
+        fallback.remove();
+      }
+    },
+  );
+  check(
+    'area controls including Watch Zone receive their own clicks without the icon font',
+    missedActions.length === 0,
+    JSON.stringify(missedActions),
+  );
   const markState = (id) =>
     page.evaluate((id) => {
       const mark = window.__gevAnnotations.list().find((m) => m.id === id);
@@ -764,6 +796,23 @@ try {
   const drewAgain = await waitForMarks(1);
   check('a shape can be drawn again after a reload', drewAgain);
 
+  // A saved watch owns its polygon independently of the drawing on the map.
+  const [watchedMark] = await rowIds();
+  await page.click(rowControl(watchedMark, 'action-watch-zone'));
+  const saveWatch = '#watch-zone-editor .watch-zone-btn.primary';
+  await page.waitForSelector(saveWatch, { visible: true });
+  await page.click(saveWatch);
+  await page.waitForFunction(
+    () => !document.getElementById('watch-zone-editor'),
+  );
+  const saved = await page.evaluate(
+    () => window.__gevDrawTool.watchZones.snapshot().zones[0],
+  );
+  check(
+    'saving a drawn polygon creates a Watch Zone for that mark',
+    saved?.markId === watchedMark && saved?.geometry?.type === 'Polygon',
+  );
+
   // Enter belongs to whatever the keyboard is on. With Clear focused it must
   // PRESS CLEAR — the shape in progress goes, and so does the mark already on
   // the board — and it must NOT quietly finish a second shape.
@@ -771,7 +820,7 @@ try {
   await clickWorld(690, 320);
   await clickWorld(670, 500);
   const beforeButtonEnter = await drawState();
-  await page.focus('#draw-clear');
+  await page.focus('#gev-anno-clear');
   await page.keyboard.press('Enter');
   await wait(600);
   const afterButtonEnter = await drawState();
@@ -786,6 +835,16 @@ try {
       '(a finish would have made it 2 marks)',
   );
 
+  const retained = await page.evaluate(
+    (id) => window.__gevDrawTool.watchZones.getZone(id),
+    saved?.id,
+  );
+  check(
+    'clearing the map detaches the Watch Zone and preserves its saved polygon',
+    retained?.markId === null &&
+      JSON.stringify(retained.geometry) === JSON.stringify(saved.geometry),
+  );
+
   // Put one back so the Clear BUTTON check below has something to remove.
   await clickWorld(420, 280);
   await clickWorld(700, 300);
@@ -795,7 +854,7 @@ try {
     'a shape can be drawn after the board was cleared from the keyboard',
     await waitForMarks(1),
   );
-  await page.click('#draw-clear');
+  await page.click('#gev-anno-clear');
   await wait(400);
   const cleared = await drawState();
   check(

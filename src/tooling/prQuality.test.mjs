@@ -140,3 +140,30 @@ test('a zero exit cannot substitute for tracking or strict room latency evidence
   }
   assert.throws(() => checkEvidence('firms', 'INCONCLUSIVE'));
 });
+
+test('offline tracking fixtures preserve ordered terrain results and leave other requests alone', async () => {
+  const { trackingFixture } =
+    await import('../../scripts/tracking-fixtures.mjs');
+  const origin = 'http://127.0.0.1:4174';
+  const get = (path, method = 'GET') =>
+    trackingFixture(new URL(path, origin), origin, method);
+  const points = '/api/terrain/heights?points=-97.7%2C30.2%3B-96.1%2C31.3';
+  assert.deepEqual(
+    get(points).results.map(({ lon, lat, ellipsoid }) => [lon, lat, ellipsoid]),
+    [
+      [-97.7, 30.2, 0],
+      [-96.1, 31.3, 0],
+    ],
+  );
+  assert.throws(() => get('/api/terrain/heights?points=0,91'), /Invalid/);
+  assert.equal(get(points, 'POST'), null);
+  assert.equal(get('https://example.invalid' + points), null);
+  assert.equal(get('/api/unknown'), null);
+  assert.equal(get('/api/flights'), null);
+  assert.deepEqual(get('/api/rail/trains/capmetro-rail').trains, []);
+  assert.deepEqual(get('/api/transit/vehicles/capmetro-austin').vehicles, []);
+  assert.equal(
+    get('/api/weather-effects?latitude=30&longitude=-97').coordinates.latitude,
+    30,
+  );
+});

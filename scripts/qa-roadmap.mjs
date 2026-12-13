@@ -99,7 +99,7 @@ const commands = {
   'draw-tool': { dev: true },
   firms: { dev: true, args: ['--fixtures', '--url', url] },
   'flood-surface': { dev: true, args: [url] },
-  explorer: { dev: true, args: [url] },
+  explorer: {},
   'embed-package': {},
   'live-rooms': { args: ['--check-latency'] },
   'camera-wall': {},
@@ -156,6 +156,7 @@ async function run(gate) {
           url,
           '--offline-imagery',
           '--offline-assets',
+          '--offline-services',
           '--render-scale',
           '0.25',
         ]

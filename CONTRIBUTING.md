@@ -124,7 +124,10 @@ npm run qa:roadmap
   changes against the applicable feature manually as well.
 - `qa:tracking-ci` drives the full tracking harness with a real globe, synthetic
   traffic, local imagery and terrain, fallback fonts and a reduced render
-  scale for software rendering. It requires a complete summary with no skips.
+  scale for software rendering. The CI browser supplies weather, rail, transit
+  and terrain-height responses without contacting live providers. Unknown
+  requests and console errors remain visible. It requires a complete summary
+  with no skips. Test live services separately when changing those integrations.
 - `npm run qa:roadmap -- --list` shows which features the checkout contains.
   Every installed feature in [the registry](scripts/qa-roadmap.mjs) requires
   its suites and browser or package checks even on subsequent PRs. Extend

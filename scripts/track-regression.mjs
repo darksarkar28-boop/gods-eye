@@ -26,6 +26,7 @@
  *   --headful          Show the browser (debugging)
  *   --offline-imagery  Use bundled texture for known Esri/OSM tile images only
  *   --offline-assets   Use fallback fonts and the local flat terrain mesh
+ *   --offline-services  Use local height, weather and ground transit data
  *   --render-scale <n>  Optional scene resolution scale for software rendering
  *   --keep-open        Leave the browser open after the run (debugging)
  *
@@ -37,6 +38,7 @@
 
 import fs from 'node:fs';
 import puppeteer from 'puppeteer';
+import { trackingFixture } from './tracking-fixtures.mjs';
 import { trafficFixtureResponse } from './traffic-fixtures.mjs';
 import { respondToPlanespotters } from './qa-photo-stub.mjs';
 import { arrivalAngleViolated, arrivalRotationPassed } from '../src/tooling/trackArrivalObservation.mjs';
@@ -74,6 +76,7 @@ const APP_ORIGIN = new URL(APP_URL).origin;
 const HEADFUL = getFlag('--headful');
 const OFFLINE_IMAGERY = getFlag('--offline-imagery');
 const OFFLINE_ASSETS = getFlag('--offline-assets');
+const OFFLINE_SERVICES = getFlag('--offline-services');
 const RENDER_SCALE = Number(getOpt('--render-scale', 0));
 const KEEP_OPEN = getFlag('--keep-open');
 
@@ -173,6 +176,7 @@ async function main() {
     ? fs.readFileSync(new URL('../node_modules/cesium/Build/Cesium/Assets/Textures/NaturalEarthII/0/0/0.jpg', import.meta.url))
     : null;
   let offlineImageryRequests = 0;
+  if (OFFLINE_SERVICES) console.log('  Services: local terrain, weather, rail and transit fixtures');
   if (OFFLINE_ASSETS) console.log('  Assets  : fallback fonts and flat terrain mesh');
   if (RENDER_SCALE) console.log('  Scale   :', RENDER_SCALE);
   if (OFFLINE_IMAGERY) console.log('  Imagery : bundled NaturalEarthII fixture (tile images only)');
@@ -350,6 +354,13 @@ async function main() {
           body: offlineImageryTile,
         });
         return;
+      }
+      if (OFFLINE_SERVICES) {
+        const data = trackingFixture(url, APP_ORIGIN, request.method());
+        if (data) {
+          request.respond({ status: 200, contentType: 'application/json', body: JSON.stringify(data) });
+          return;
+        }
       }
       if (OFFLINE_ASSETS && request.method() === 'GET') {
         if (url.origin === 'https://fonts.googleapis.com' && url.pathname === '/css2') {
@@ -3206,7 +3217,7 @@ async function main() {
     let dfPrimaryFailure = null;
 
     try {
-    const dfSetup = await evalPage(async () => {
+    const dfSetup = await evalPage(async (lat, lon) => {
       const Cesium = await import('/node_modules/cesium/Build/Cesium/index.js');
       const { findGlobe } = await import(`${window.__gevQaSourceBase || '/src'}/render/rendererOf.js`);
       const gev = window.__godsEyeView;
@@ -3442,9 +3453,19 @@ async function main() {
       };
       // Read the application's surface owner, then prove it is the one
       // used by the actual poll/render path with the unchanged floor seed.
+      // The previous arrival scene observes from ~35 km. At that height
+      // the overlapping airborne control can thin out the taxi icon, which
+      // intentionally removes it from the display-floor pass (icons.js).
+      // Frame both at the airport where every aircraft draws unthinned.
+      v.camera.cancelFlight();
+      v.camera.setView({
+        destination: Cesium.Cartesian3.fromDegrees(lon, lat, reg.THIN_ALL_BELOW_M / 2),
+        orientation: { heading: 0, pitch: -Math.PI / 2, roll: 0 },
+      });
+      await window.__dfSettle(500);
       window.__dfCandidates = window.__godsEyeView.surfaceServices?.groundFloor ? ['application surface'] : [];
       return { candidates: window.__dfCandidates.length };
-    });
+    }, DF_LAT, DF_LON);
     record('display-floor: ground-floor service owner found', dfSetup.candidates > 0,
       JSON.stringify(dfSetup));
 
@@ -3544,7 +3565,7 @@ async function main() {
         const air = window.__dfFindBB(airIcao);
         const a1 = air ? window.__dfCarto(air.position) : null;
         return {
-          driftedCells, driftM, seeded,
+          driftedCells, driftM, seeded, shown: bb2?.show === true,
           beforeH: d0.h,
           afterH: d1 ? d1.h : null,
           floorUnderSprite: d1 ? gf.cachedGroundFloor(d1.lat, d1.lon) : null,
@@ -3559,11 +3580,11 @@ async function main() {
         dfDrift.driftedCells === true,
         dfDrift.error || `displayed ${Number(dfDrift.driftM).toFixed(0)} m from the fix (render delay × taxi speed)`);
 
-      const clampOk = Number.isFinite(dfDrift.afterH) && Number.isFinite(dfDrift.floorUnderSprite)
+      const clampOk = dfDrift.shown && Number.isFinite(dfDrift.afterH) && Number.isFinite(dfDrift.floorUnderSprite)
         && dfDrift.afterH >= dfDrift.floorUnderSprite + DISPLAY_FLOOR_LIFT_M - 0.5;
       record('display-floor: a grounded sprite never renders below the cell it drifted onto',
         clampOk,
-        dfDrift.error || `${Number(dfDrift.beforeH).toFixed(1)} m → ${Number(dfDrift.afterH).toFixed(1)} m against a ${Number(dfDrift.floorUnderSprite).toFixed(1)} m floor (needs >= floor + ${DISPLAY_FLOOR_LIFT_M} m)`);
+        dfDrift.error || `shown=${dfDrift.shown}, ${Number(dfDrift.beforeH).toFixed(1)} m → ${Number(dfDrift.afterH).toFixed(1)} m against a ${Number(dfDrift.floorUnderSprite).toFixed(1)} m floor (needs >= floor + ${DISPLAY_FLOOR_LIFT_M} m)`);
 
       // Discriminator: the poll path had nothing to read, so the lift can only
       // have come from the display path.

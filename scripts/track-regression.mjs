@@ -24,9 +24,9 @@
  *   --source-base <path>  Browser module prefix (default /src)
  *   --url <url>        App URL (default http://localhost:4173)
  *   --headful          Show the browser (debugging)
+ *   --offline-services  Use local height, weather and ground transit data
  *   --offline-imagery  Use bundled texture for known Esri/OSM tile images only
  *   --offline-assets   Use fallback fonts and the local flat terrain mesh
- *   --offline-services  Use local height, weather and ground transit data
  *   --render-scale <n>  Optional scene resolution scale for software rendering
  *   --keep-open        Leave the browser open after the run (debugging)
  *
@@ -36,9 +36,9 @@
  * --offline-imagery substitutes only known Esri/OSM tile images.
  */
 
+import { trackingFixture } from './tracking-fixtures.mjs';
 import fs from 'node:fs';
 import puppeteer from 'puppeteer';
-import { trackingFixture } from './tracking-fixtures.mjs';
 import { trafficFixtureResponse } from './traffic-fixtures.mjs';
 import { respondToPlanespotters } from './qa-photo-stub.mjs';
 import { arrivalAngleViolated, arrivalRotationPassed } from '../src/tooling/trackArrivalObservation.mjs';
@@ -74,9 +74,9 @@ const SOURCE_BASE = getOpt('--source-base', '/src').replace(/\/$/, '');
 const APP_URL = getOpt('--url', 'http://localhost:4173');
 const APP_ORIGIN = new URL(APP_URL).origin;
 const HEADFUL = getFlag('--headful');
+const OFFLINE_SERVICES = getFlag('--offline-services');
 const OFFLINE_IMAGERY = getFlag('--offline-imagery');
 const OFFLINE_ASSETS = getFlag('--offline-assets');
-const OFFLINE_SERVICES = getFlag('--offline-services');
 const RENDER_SCALE = Number(getOpt('--render-scale', 0));
 const KEEP_OPEN = getFlag('--keep-open');
 
@@ -175,8 +175,8 @@ async function main() {
   const offlineImageryTile = OFFLINE_IMAGERY
     ? fs.readFileSync(new URL('../node_modules/cesium/Build/Cesium/Assets/Textures/NaturalEarthII/0/0/0.jpg', import.meta.url))
     : null;
-  let offlineImageryRequests = 0;
   if (OFFLINE_SERVICES) console.log('  Services: local terrain, weather, rail and transit fixtures');
+  let offlineImageryRequests = 0;
   if (OFFLINE_ASSETS) console.log('  Assets  : fallback fonts and flat terrain mesh');
   if (RENDER_SCALE) console.log('  Scale   :', RENDER_SCALE);
   if (OFFLINE_IMAGERY) console.log('  Imagery : bundled NaturalEarthII fixture (tile images only)');
@@ -336,6 +336,13 @@ async function main() {
     await page.setRequestInterception(true);
     page.on('request', (request) => {
       const url = new URL(request.url());
+      if (OFFLINE_SERVICES) {
+        const data = trackingFixture(url, APP_ORIGIN, request.method());
+        if (data) {
+          request.respond({ status: 200, contentType: 'application/json', body: JSON.stringify(data) });
+          return;
+        }
+      }
       // Reuse the one existing interceptor; do not install competing handlers.
       // Exact HTTPS origins and image paths only: metadata, feature queries,
       // other providers, terrain and local/model resources continue normally.
@@ -354,13 +361,6 @@ async function main() {
           body: offlineImageryTile,
         });
         return;
-      }
-      if (OFFLINE_SERVICES) {
-        const data = trackingFixture(url, APP_ORIGIN, request.method());
-        if (data) {
-          request.respond({ status: 200, contentType: 'application/json', body: JSON.stringify(data) });
-          return;
-        }
       }
       if (OFFLINE_ASSETS && request.method() === 'GET') {
         if (url.origin === 'https://fonts.googleapis.com' && url.pathname === '/css2') {

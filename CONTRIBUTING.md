@@ -84,12 +84,84 @@ runtime reference either way. `scripts/qa-l9-matrix.mjs` aggregates the broader
 release-candidate checks and selected harnesses; it does not replace the focused
 gate for the feature you changed.
 
-> **CI covers only two of these for you.** The workflow runs the setup policy
-> checks, the formatting and package-boundary checks, the unit suite and the
-> production build, plus a Windows onboarding job. It runs neither
-> `npm run test:track` nor any `qa-*.mjs` gate except the Street Level fixture
-> gate (`street-level-browser` job) — they need a live dev server and a
-> browser. Include the applicable local run in your PR's validation evidence.
+## Pre-PR checks
+
+The [engineering tracker](https://github.com/darksarkar28-boop/gods-eye/issues/1)
+has the acceptance targets and recurring failure cases. First search for an
+existing implementation or overlapping PR. Agree on the expected behaviour,
+reproduce the failure on the base and keep the regression test with the fix.
+
+Use a clean checkout of your committed branch with a current `origin/main`.
+Run these checks before requesting a review. The two QA commands manage
+their own Vite instance on loopback port 4174. Stop other servers using it.
+
+```bash
+git fetch origin main
+npm ci
+npm run doctor -- --json
+npm run format:check
+npm run check:boundaries
+npm run layer-token:check -- --base-ref origin/main
+npm run library:check -- --base-ref origin/main
+npm run changelog:check
+npm run check:pr -- origin/main
+npm audit --omit=dev --audit-level=high
+npm test
+npm run build
+npm run qa:tracking-ci
+npm run qa:roadmap
+```
+
+**Automated coverage**
+
+- `check:pr` compares committed changes against the merge base. Changes to
+  JS, TS or Vue files in src, server, packages or build, or to vite.config.js,
+  require a new or updated changelog fragment and regression suite under
+  src or server. Tests use the `*.test.mjs` suffix. The check reruns changed
+  suites individually and rejects empty, failed, skipped and TODO results.
+  For a new PR, reserve its number with a draft if needed for the fragment.
+  Pure documentation work needs no artificial tests. Check CSS and data-only
+  changes against the applicable feature manually as well.
+- `qa:tracking-ci` drives the full tracking harness with a real globe, synthetic
+  traffic, local imagery and terrain, fallback fonts and a reduced render
+  scale for software rendering. It requires a complete summary with no skips.
+- `npm run qa:roadmap -- --list` shows which features the checkout contains.
+  Every installed feature in [the registry](scripts/qa-roadmap.mjs) requires
+  its suites and browser or package checks even on subsequent PRs. Extend
+  the registry with stable runtime paths, test paths, fixed arguments and
+  a keyless entry point when adding a feature. Test failure and empty states.
+  Missing paths fail the run. Credentialed checks stay out of fork builds.
+- CI also runs two Node versions, Windows onboarding, the existing Street
+  Level fixtures, stub boot and renderer conformance. A clean production-only
+  install catches missing runtime dependencies in the room server. High and
+  critical production advisories fail CI. Review development advisories and
+  any lower-severity findings separately.
+
+**Evidence and ownership**
+
+Authors list each requirement, code path, test, expected and observed result,
+base and head SHAs, environment, commands, counts, failures, fixes and reruns.
+Check permissions on the server, denied requests, private state, persistence,
+offline behaviour, retries, simultaneous edits, cleanup, accessibility and
+mobile layouts where relevant. Use real devices for FPS and cold-start goals,
+real clients for timing, and separate authorised live-provider checks. Keep
+secrets out of reports. Record every missing check as **Not Verified** with
+an owner and next step. Keep incomplete PRs in draft.
+
+Reviewers verify coverage, security and measurements independently. Maintainers
+reconcile shared controls, locales, tokens and other conflicts, test the actual
+combined revision against current main, verify required checks and reviews,
+then verify the landed change before updating the task. Keep #1 open.
+
+**Maintainer rollout**
+
+CI emits `PR quality gate` on pull requests, merge groups and pushes to main.
+It rejects failed, cancelled, skipped or missing prerequisite jobs. After
+this workflow lands, require that check from GitHub Actions on main in
+Settings → Rules → Rulesets, require up-to-date branches or use the merge
+queue, and refresh older PRs. Confirm a failing revision cannot merge.
+Review changes to the workflow and test registry carefully. A check cannot
+enforce branch policy by itself.
 
 ## Share-link layer tokens
 
@@ -228,7 +300,7 @@ ownership and adoption process.
 
 ## Pull requests
 
-1. Branch off `main`.
+1. Branch off `main`. Follow the [pre-PR checks](#pre-pr-checks) and record the results in the PR template.
 2. Keep `npm run build`, `npm test`, and `npm run test:track` green and avoid new console errors, plus the [feature gate](#feature-regression-gates) for the area you touched.
 3. If you change runtime behavior, add your changelog entry as `changelog.d/<pr-number>-<slug>.md` instead of editing `CHANGELOG.md` (see [changelog.d/README.md](changelog.d/README.md)); distinct filenames don't conflict, and a release assembles the directory into `CHANGELOG.md`. Correct any statement in `docs/CURRENT-STATE.md` that your change makes false: that file describes the present, and history belongs in the fragment. A test checks documentation against `docs/CURRENT-STATE.md` or `README.md`, never the changelog (see [changelog.d/README.md](changelog.d/README.md)).
 4. If you add or change a data source, update [DATA_SOURCES.md](DATA_SOURCES.md) with its license and attribution (for a Data Library entry, `npm run library:docs` writes its row). **Don't add data you don't have the right to redistribute** — fetch it at runtime instead.

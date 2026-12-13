@@ -2,14 +2,32 @@
 
 <!-- One or two sentences: what changed and why. Link the issue if there is one. -->
 
+**Roadmap task, linked issue and dependencies**
+
+<!-- Link the task in #1. List related PRs, overlap and merge order. Keep #1 open. -->
+
+## Acceptance evidence
+
+| Requirement | Implementation path | Test or reproduction | Expected and observed result | Remaining work |
+|---|---|---|---|---|
+| | | | | |
+
 ## How I verified it
 
-- [ ] `npm run build`
-- [ ] `npm test`
-- [ ] `npm run test:track` (dev server running)
-- [ ] Feature gate for the area I touched: <!-- e.g. `node scripts/qa-radio.mjs`, or "none applies" -->
+<!-- See CONTRIBUTING.md and #1. Keep the first failure and final rerun. Mark missing evidence Not Verified with an owner and next step. Keep incomplete work in draft. -->
 
-<!-- Screenshots are welcome for anything visual. -->
+- Base and head SHAs, OS, Node, browser, device and data mode
+- Exact commands and counts for passed, failed and skipped checks
+- Regression reproduced on base, fix, remaining risk and rollback
+- [ ] Clean install, doctor, formatting, boundaries, token, library, changelog and production audit checks
+- [ ] `npm run check:pr -- origin/main`, `npm test` and `npm run build`
+- [ ] `npm run qa:tracking-ci` and `npm run qa:roadmap`
+- [ ] Applicable focused, live-provider, hardware and performance checks with measurements
+- [ ] Relevant invalid, empty, loading, offline, failure, retry, access denial, privacy and concurrency cases
+- [ ] Relevant persistence, share links, cleanup, mobile, keyboard, translations and existing workflows
+- [ ] Evidence for visual changes, including screenshots or a short recording
+
+<!-- Explain any inapplicable lines. Reviewers verify each requirement. Maintainers recheck the combined revision before merging. -->
 
 ## New layer checklist
 

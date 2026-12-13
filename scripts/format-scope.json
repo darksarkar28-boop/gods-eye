@@ -1,4 +1,9 @@
 [
+  "scripts/check-pr.mjs",
+  "scripts/qa-roadmap.mjs",
+  "scripts/qa-explorer.mjs",
+  "scripts/qa-embed-package.mjs",
+  "src/tooling/prQuality.test.mjs",
   "src/tooling/blenderCamera.test.mjs",
   "src/tooling/blenderCameraCli.test.mjs",
   "tools/export-blender-camera.mjs",

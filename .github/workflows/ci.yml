@@ -2,6 +2,8 @@ name: CI
 
 on:
   pull_request:
+  merge_group:
+    types: [checks_requested]
   push:
     branches: [main]
 
@@ -16,13 +18,14 @@ jobs:
   verify:
     name: Node ${{ matrix.node }}
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 35
     strategy:
       fail-fast: false
       matrix:
         node: [24.22.2, 26.x]
     env:
       PUPPETEER_SKIP_DOWNLOAD: '1'
+      BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
       GEV_REQUIRE_ALLOCATION_GATE: ${{ matrix.node == '24.22.2' && '1' || '0' }}
     steps:
       - name: Check out source
@@ -50,12 +53,19 @@ jobs:
         run: npm run check:boundaries
 
       - name: Check published layer-token allocations
-        if: github.event_name == 'pull_request'
-        run: npm run layer-token:check -- --base-ref origin/main
+        if: github.event_name != 'push'
+        run: npm run layer-token:check -- --base-ref "$BASE_SHA"
 
       - name: Check Data Library manifests and share tokens
-        if: github.event_name == 'pull_request'
-        run: npm run library:check -- --base-ref origin/main
+        if: github.event_name != 'push'
+        run: npm run library:check -- --base-ref "$BASE_SHA"
+
+      - name: Validate changelog fragments
+        run: npm run changelog:check
+
+      - name: Require runnable regression tests and release notes for runtime changes
+        if: github.event_name != 'push' && matrix.node == '24.22.2'
+        run: npm run check:pr -- "$BASE_SHA"
 
       - name: Run unit tests
         run: npm test
@@ -162,3 +172,96 @@ jobs:
 
       - name: Build production bundle
         run: npm run build
+
+  browser-regressions:
+    name: ${{ matrix.suite }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 55
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [Flight tracking, Roadmap features]
+    steps:
+      - name: Check out source
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - name: Use Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 24.22.2
+          cache: npm
+
+      - name: Install locked dependencies and headless Chrome
+        run: npm ci
+
+      - name: Flight selection, shared links, camera and tracking invariants
+        if: matrix.suite == 'Flight tracking'
+        run: npm run qa:tracking-ci
+
+      - name: Build and exercise installed features
+        if: matrix.suite == 'Roadmap features'
+        run: |
+          npm run qa:roadmap -- --list
+          npm run build
+          npm run qa:roadmap
+
+      - name: Preserve browser failure evidence
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: evidence-${{ matrix.suite }}
+          path: |
+            qa-shots/**/*.png
+            qa-artifacts/**/*.json
+          if-no-files-found: ignore
+          retention-days: 7
+
+  production:
+    name: Production dependencies
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out source
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - name: Use Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 24.22.2
+          cache: npm
+
+      - name: Install the production graph only
+        run: npm ci --omit=dev --ignore-scripts --no-audit
+
+      - name: Reject high and critical production advisories
+        run: npm audit --omit=dev --audit-level=high
+
+      - name: Test installed room server without dev dependencies
+        run: |
+          if [[ -e server/standalone/liveRooms.js || -e src/rooms/protocol.js ]]; then
+            node --test server/standalone/liveRooms.test.mjs
+          fi
+
+  quality:
+    name: PR quality gate
+    if: ${{ always() }}
+    needs: [verify, street-level-browser, windows-onboarding, browser-regressions, production]
+    runs-on: ubuntu-latest
+    permissions: {}
+    timeout-minutes: 5
+    steps:
+      - name: Require every job to succeed
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: |
+          node <<'NODE'
+          const jobs = Object.entries(JSON.parse(process.env.RESULTS));
+          for (const [name, job] of jobs) console.log(name, job.result);
+          if (jobs.length !== 5 || jobs.some(([, job]) => job.result !== 'success')) {
+            throw new Error('A required job failed, was cancelled, was skipped or is missing.');
+          }
+          NODE

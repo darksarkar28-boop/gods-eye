@@ -83,10 +83,6 @@ import puppeteer from 'puppeteer';
           },
         });
       }
-      for (let i = 0; i < 15; i++) {
-        viewer.render();
-        await new Promise((r) => setTimeout(r, 18));
-      }
       const read = (lon, h) => {
         const p = s.cartesianToCanvasCoordinates(world(lon, h));
         const gl = s.context._gl;
@@ -103,7 +99,26 @@ import puppeteer from 'puppeteer';
         return [...bytes];
       };
       const pixels = () => [read(10, 0), read(9.998, 16), read(10.002, 90)];
-      const initial = pixels();
+      // Cesium builds the box geometries in workers. A fixed delay can read
+      // the empty framebuffer before either roof appears on slow machines.
+      const isRoof = ([r, g, b]) => r > 60 && g < 20 && b < 20;
+      const deadline = performance.now() + 30000;
+      let initial;
+      let ready = 0;
+      while (ready < 2) {
+        viewer.render();
+        initial = pixels();
+        const [[r, g, b], lower, upper] = initial;
+        const ground = r > g && g > b && g > 10;
+        ready = ground && isRoof(lower) && isRoof(upper) ? ready + 1 : 0;
+        if (errors.length || performance.now() > deadline) {
+          throw Error(
+            'Flood fixture failed to render ground and both roofs: ' +
+              JSON.stringify({ initial, errors }),
+          );
+        }
+        if (ready < 2) await new Promise(requestAnimationFrame);
+      }
       const count = s.primitives.length;
       let holds = 0;
       const study = openFloodSurface(viewer, {

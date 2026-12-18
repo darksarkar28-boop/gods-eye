@@ -36,6 +36,54 @@ function fixture(t, view = DisplayPanel) {
   return { store: useDisplayStore(pinia), $, unmount };
 }
 
+test('flood controls explain the 3D requirement and allow closing in 2.5D', async (t) => {
+  const { store, $ } = fixture(t);
+  const changes = [];
+  const present = (enabled) =>
+    store.publishFlood({ enabled, rise: 1, status: 'no-centre' });
+  store.connect({
+    toggleFlood() {
+      changes.push('toggle');
+      present(!store.flood.enabled);
+    },
+    setFloodRise(value) {
+      changes.push(value);
+    },
+  });
+  present(false);
+  await nextTick();
+  const button = $('flood-toggle');
+  assert.equal(button.disabled, false);
+  store.performance = { mode25d: true };
+  await nextTick();
+  assert.equal(button.disabled, true);
+  assert.equal(button.getAttribute('aria-describedby'), 'flood-3d-hint');
+  assert.match($('flood-3d-hint').textContent, /Turn off 2\.5D/);
+  assert.equal($('flood-rise'), null);
+  store.performance = { mode25d: false };
+  await nextTick();
+  assert.equal(button.disabled, false);
+  assert.equal(button.hasAttribute('aria-describedby'), false);
+  assert.equal($('flood-3d-hint'), null);
+  button.click();
+  await nextTick();
+  const range = $('flood-rise');
+  assert.deepEqual([range.min, range.max, range.step], ['0.5', '50', '0.5']);
+  range.value = '3.5';
+  range.dispatchEvent(new Event('input'));
+  assert.deepEqual(changes, ['toggle', 3.5]);
+  store.performance = { mode25d: true };
+  await nextTick();
+  assert.equal(button.disabled, false, 'the study can still be closed');
+  assert.equal($('flood-rise'), null);
+  assert.equal($('flood-recenter'), null);
+  assert.equal($('flood-result'), null);
+  button.click();
+  await nextTick();
+  assert.deepEqual(changes, ['toggle', 3.5, 'toggle']);
+  assert.equal(button.disabled, true);
+});
+
 /** A VisualSettings over stand-in effects, publishing to `store`. */
 function settings(store) {
   const owner = Object.create(VisualSettings.prototype);

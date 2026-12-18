@@ -55,5 +55,21 @@ test('icons moved every frame are moved without lists made for the move', async 
   })(profile.head, false);
   // Two lists of 500 would be ~4 KB an upsert.
   assert.ok(bytes / frames <= 256, `${bytes / frames} B per upsert`);
+  // A late image change abandons a nearly full scratch buffer. The
+  // next shorter, reordered update must reuse only its own entries.
+  const [host] = scene.added;
+  const first = host.get(0);
+  const last = host.get(items.length - 1);
+  items.at(-1).image = 'b.png';
+  set.upsert(items);
+  assert.equal(last.image, 'b.png');
+  items.at(-1).pos.x += 2;
+  items[0].pos.x -= 3;
+  set.upsert([items.at(-1), items[0]]);
+  assert.equal(host.get(0), first);
+  assert.equal(host.get(items.length - 1), last);
+  assert.equal(first.position.x, items[0].pos.x);
+  assert.equal(last.position.x, items.at(-1).pos.x);
+  assert.equal(last.image, 'b.png');
   set.dispose();
 });

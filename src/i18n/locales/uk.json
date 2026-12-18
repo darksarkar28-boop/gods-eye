@@ -1169,6 +1169,7 @@
   "Elevation unavailable at the study centre.": "Немає даних про висоту в центрі ділянки.",
   "Estimated flooded area: {area} km² · {coverage}% of 1 km² sampled": "Орієнтовна площа затоплення: {area} км² · обстежено {coverage}% від 1 км²",
   "Flood simulator": "Симулятор затоплення",
+  "Turn off 2.5D to use tools that require the 3D globe.": "Вимкніть режим 2,5D, щоб користуватися інструментами, які потребують 3D-глобуса.",
   "Point the 3D view at the ground.": "Спрямуйте 3D-камеру на землю.",
   "Sampling elevations…": "Отримання даних про висоту…",
   "Study this location": "Дослідити це місце",

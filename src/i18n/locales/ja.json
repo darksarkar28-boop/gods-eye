@@ -917,6 +917,7 @@
   "Elevation unavailable at the study centre.": "調査範囲の中心の標高を取得できません。",
   "Estimated flooded area: {area} km² · {coverage}% of 1 km² sampled": "推定浸水面積：{area} km² · 1 km² のうち {coverage}% を計測",
   "Flood simulator": "浸水シミュレーター",
+  "Turn off 2.5D to use tools that require the 3D globe.": "3D 地球儀が必要なツールを使うには、2.5D をオフにしてください。",
   "Point the 3D view at the ground.": "3D ビューを地面に向けてください。",
   "Sampling elevations…": "標高を取得中…",
   "Study this location": "この場所を調べる",

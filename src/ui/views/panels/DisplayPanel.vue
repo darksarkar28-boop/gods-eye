@@ -29,6 +29,7 @@ const modelsTarget = computed(() => cockpitPortal.value?.models3d ?? null);
 // A control's change goes to its owner (DisplayBindings).
 const act = (name, ...args) => display.act(name, ...args);
 const { flood } = storeToRefs(display);
+const floodNeeds3d = computed(() => display.performance?.mode25d === true);
 const pct = (value) => `${value}%`;
 // The Frame rate row's value: the rate, or Unlimited at its last stop.
 const fpsText = (row) => (row.fps === 0 ? t('Unlimited') : t('{fps} fps', { fps: row.fps }));
@@ -119,10 +120,11 @@ const allocationOptions = computed(() => [
   <div class="pp-panel-body ui-scroll" data-rail-scroller :style="pillWords">
   <VisualPresets />
   <div v-if="flood" class="pp-toggle-group">
-    <UiButton id="flood-toggle" class="pp-toggle-btn" :pressed="flood.enabled" pressed-class="active" @click="act('toggleFlood')">
+    <UiButton id="flood-toggle" class="pp-toggle-btn" :disabled="floodNeeds3d && !flood.enabled" :aria-describedby="floodNeeds3d ? 'flood-3d-hint' : undefined" :pressed="flood.enabled" pressed-class="active" @click="act('toggleFlood')">
       <UiIcon class="pp-icon" name="water_drop" /><span class="pp-label">{{ t('Flood simulator') }}</span>
     </UiButton>
-    <template v-if="flood.enabled">
+    <p v-if="floodNeeds3d" id="flood-3d-hint" class="flood-note" role="status">{{ t('Turn off 2.5D to use tools that require the 3D globe.') }}</p>
+    <template v-else-if="flood.enabled">
       <div class="pp-slider-row visible">
         <label for="flood-rise" class="pp-slider-mini-label">{{ t('Water rise') }}</label>
         <UiSlider id="flood-rise" class="pp-slider" min="0.5" max="50" step="0.5" :model-value="flood.rise" :aria-valuetext="`+${flood.rise} m`" @update:model-value="act('setFloodRise', $event)" />

@@ -1001,6 +1001,7 @@
   "Elevation unavailable at the study centre.": "Höjddata saknas i områdets mitt.",
   "Estimated flooded area: {area} km² · {coverage}% of 1 km² sampled": "Uppskattad översvämmad yta: {area} km² · {coverage}% av 1 km² undersökt",
   "Flood simulator": "Översvämningssimulator",
+  "Turn off 2.5D to use tools that require the 3D globe.": "Stäng av 2,5D för att använda verktyg som kräver 3D-globen.",
   "Point the 3D view at the ground.": "Rikta 3D-vyn mot marken.",
   "Sampling elevations…": "Hämtar höjddata…",
   "Study this location": "Undersök denna plats",

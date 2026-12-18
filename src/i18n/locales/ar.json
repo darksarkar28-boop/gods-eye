@@ -1337,6 +1337,7 @@
   "Elevation unavailable at the study centre.": "بيانات الارتفاع غير متاحة في مركز المنطقة.",
   "Estimated flooded area: {area} km² · {coverage}% of 1 km² sampled": "مساحة الغمر التقديرية: {area} كم² · تم أخذ عينات من {coverage}% من 1 كم²",
   "Flood simulator": "محاكي الفيضانات",
+  "Turn off 2.5D to use tools that require the 3D globe.": "أوقف وضع 2.5D لاستخدام الأدوات التي تتطلب الكرة الأرضية ثلاثية الأبعاد.",
   "Point the 3D view at the ground.": "وجّه العرض ثلاثي الأبعاد نحو الأرض.",
   "Sampling elevations…": "تُجمع عينات الارتفاع…",
   "Study this location": "دراسة هذا الموقع",

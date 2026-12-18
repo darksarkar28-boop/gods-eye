@@ -1001,6 +1001,7 @@
   "Elevation unavailable at the study centre.": "Keine Höhendaten für den Mittelpunkt verfügbar.",
   "Estimated flooded area: {area} km² · {coverage}% of 1 km² sampled": "Geschätzte überflutete Fläche: {area} km² · {coverage}% von 1 km² erfasst",
   "Flood simulator": "Hochwassersimulator",
+  "Turn off 2.5D to use tools that require the 3D globe.": "Deaktiviere 2,5D für Werkzeuge, die den 3D-Globus benötigen.",
   "Point the 3D view at the ground.": "Die 3D-Ansicht auf den Boden richten.",
   "Sampling elevations…": "Geländehöhen werden ermittelt…",
   "Study this location": "Diesen Ort untersuchen",

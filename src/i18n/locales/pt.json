@@ -1085,6 +1085,7 @@
   "Elevation unavailable at the study centre.": "Altitude indisponível no centro da área.",
   "Estimated flooded area: {area} km² · {coverage}% of 1 km² sampled": "Área inundada estimada: {area} km² · {coverage}% de 1 km² amostrado",
   "Flood simulator": "Simulador de inundações",
+  "Turn off 2.5D to use tools that require the 3D globe.": "Desative o modo 2,5D para usar as ferramentas que exigem o globo 3D.",
   "Point the 3D view at the ground.": "Aponte a vista 3D para o solo.",
   "Sampling elevations…": "A recolher altitudes…",
   "Study this location": "Analisar este local",

@@ -917,6 +917,7 @@
   "Elevation unavailable at the study centre.": "无法获取研究区域中心的高程。",
   "Estimated flooded area: {area} km² · {coverage}% of 1 km² sampled": "预计淹水面积：{area} 平方公里 · 已采样 1 平方公里的 {coverage}%",
   "Flood simulator": "淹水模拟器",
+  "Turn off 2.5D to use tools that require the 3D globe.": "关闭 2.5D 即可使用需要三维地球的工具。",
   "Point the 3D view at the ground.": "请将三维视图对准地面。",
   "Sampling elevations…": "正在采样高程…",
   "Study this location": "分析此位置",

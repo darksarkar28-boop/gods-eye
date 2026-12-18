@@ -24,7 +24,10 @@
  *   --source-base <path>  Browser module prefix (default /src)
  *   --url <url>        App URL (default http://localhost:4173)
  *   --headful          Show the browser (debugging)
+ *   --offline-services  Use local height, weather and ground transit data
  *   --offline-imagery  Use bundled texture for known Esri/OSM tile images only
+ *   --offline-assets   Use fallback fonts and the local flat terrain mesh
+ *   --render-scale <n>  Optional scene resolution scale for software rendering
  *   --keep-open        Leave the browser open after the run (debugging)
  *
  * To run without Google Maps or Cesium ion credentials, start Vite directly:
@@ -33,8 +36,10 @@
  * --offline-imagery substitutes only known Esri/OSM tile images.
  */
 
+import { trackingFixture } from './tracking-fixtures.mjs';
 import fs from 'node:fs';
 import puppeteer from 'puppeteer';
+import { trafficFixtureResponse } from './traffic-fixtures.mjs';
 import { respondToPlanespotters } from './qa-photo-stub.mjs';
 import { arrivalAngleViolated, arrivalRotationPassed } from '../src/tooling/trackArrivalObservation.mjs';
 import { aircraftModelSpec } from '../src/data/fleetModels.js';
@@ -69,7 +74,10 @@ const SOURCE_BASE = getOpt('--source-base', '/src').replace(/\/$/, '');
 const APP_URL = getOpt('--url', 'http://localhost:4173');
 const APP_ORIGIN = new URL(APP_URL).origin;
 const HEADFUL = getFlag('--headful');
+const OFFLINE_SERVICES = getFlag('--offline-services');
 const OFFLINE_IMAGERY = getFlag('--offline-imagery');
+const OFFLINE_ASSETS = getFlag('--offline-assets');
+const RENDER_SCALE = Number(getOpt('--render-scale', 0));
 const KEEP_OPEN = getFlag('--keep-open');
 
 const CHROME_EXECUTABLE_CANDIDATES = [
@@ -167,7 +175,10 @@ async function main() {
   const offlineImageryTile = OFFLINE_IMAGERY
     ? fs.readFileSync(new URL('../node_modules/cesium/Build/Cesium/Assets/Textures/NaturalEarthII/0/0/0.jpg', import.meta.url))
     : null;
+  if (OFFLINE_SERVICES) console.log('  Services: local terrain, weather, rail and transit fixtures');
   let offlineImageryRequests = 0;
+  if (OFFLINE_ASSETS) console.log('  Assets  : fallback fonts and flat terrain mesh');
+  if (RENDER_SCALE) console.log('  Scale   :', RENDER_SCALE);
   if (OFFLINE_IMAGERY) console.log('  Imagery : bundled NaturalEarthII fixture (tile images only)');
 
   // Verify the dev server is up before launching a browser.
@@ -199,7 +210,7 @@ async function main() {
       // kills frame production entirely (rAF stops while timers/evals stay
       // alive), wedging any rAF-awaiting evaluation. Same policy as
       // qa-focus-evidence: headful = real GPU.
-      ...(HEADFUL ? [] : ['--use-gl=angle', '--use-angle=swiftshader']),
+      ...(HEADFUL ? [] : ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader']),
       '--disable-dev-shm-usage',
       ...(process.platform === 'darwin' ? [] : ['--disable-web-security']),
       '--disable-background-timer-throttling',
@@ -219,7 +230,16 @@ async function main() {
 
   try {
     const page = await browser.newPage();
-  await page.evaluateOnNewDocument((base) => { window.__gevQaSourceBase = base; }, SOURCE_BASE);
+    await page.evaluateOnNewDocument((base, scale) => {
+      window.__gevQaSourceBase = base;
+      if (!scale) return;
+      const timer = setInterval(() => {
+        const viewer = window.__godsEyeView?.viewer;
+        if (!viewer) return;
+        clearInterval(timer);
+        viewer.resolutionScale = scale;
+      }, 100);
+    }, SOURCE_BASE, RENDER_SCALE);
     // What the camera follows, read through the app's follow service
     // (data/followed.js) rather than Cesium's `trackedEntity`: the follow
     // camera runs through the renderer's camera port, whose Cesium adapter
@@ -316,6 +336,13 @@ async function main() {
     await page.setRequestInterception(true);
     page.on('request', (request) => {
       const url = new URL(request.url());
+      if (OFFLINE_SERVICES) {
+        const data = trackingFixture(url, APP_ORIGIN, request.method());
+        if (data) {
+          request.respond({ status: 200, contentType: 'application/json', body: JSON.stringify(data) });
+          return;
+        }
+      }
       // Reuse the one existing interceptor; do not install competing handlers.
       // Exact HTTPS origins and image paths only: metadata, feature queries,
       // other providers, terrain and local/model resources continue normally.
@@ -334,6 +361,17 @@ async function main() {
           body: offlineImageryTile,
         });
         return;
+      }
+      if (OFFLINE_ASSETS && request.method() === 'GET') {
+        if (url.origin === 'https://fonts.googleapis.com' && url.pathname === '/css2') {
+          request.respond({ status: 200, contentType: 'text/css', body: '' });
+          return;
+        }
+        if (url.origin === 'https://terrain.reearth.land'
+            && url.pathname.startsWith('/cesium-mesh/ellipsoid/')) {
+          request.respond(trafficFixtureResponse(request));
+          return;
+        }
       }
       // Aircraft photo lookups never reach the third party: no photos.
       if (respondToPlanespotters(request)) return;
@@ -763,7 +801,14 @@ async function main() {
         // `lo=` alone is NOT discriminating — the 3D-models option already
         // put an `lo` field in the hash before any aircraft was selected.
         // Wait for the tracking assignment itself.
-        return location.hash.includes('v=2')
+        // The first hash can still contain the initial orbital camera.
+        // Wait for the synthetic Austin flight and its follow view to agree
+        // before performing the reload, without rewriting the shared URL.
+        const params = new URLSearchParams(location.hash.slice(1));
+        const height = Number(params.get('alt'));
+        return window.__qaFollowed()?.key === 'flights:aaa001'
+          && height > 0 && height < 100000
+          && location.hash.includes('v=2')
           && /[?&#]lo=[^&]*f\.t\.aaa001/.test(location.hash)
           && flights?.getParams?.().selectedFlightsTrackingId === 'aaa001';
       },
@@ -1215,8 +1260,14 @@ async function main() {
           if (!manager.isEnabled(id)) await manager.setEnabled(id, true);
           manager.layers.get(id).module.stopTracking();
         }
+        // Stopping satellite tracking releases the spoken subject but can
+        // deliberately leave its last Context card open. This scenario needs
+        // an unselected view, just like closing that card in the UI.
+        const { useEntityCardStore } = await import(`${window.__gevQaSourceBase}/ui/stores/entityCard.js`);
+        useEntityCardStore().clear({ dismiss: true });
         const Cesium = await import('/node_modules/cesium/Build/Cesium/index.js');
         app.viewer.camera.cancelFlight();
+        app.viewer.scene.tweens.removeAll();
         app.viewer.camera.setView({
           destination: Cesium.Cartesian3.fromDegrees(-97.74, 30.27, 40000),
           orientation: { heading: 0, pitch: -Math.PI / 2, roll: 0 },
@@ -1243,9 +1294,18 @@ async function main() {
         JSON.stringify(nearbyOpened),
       );
       // Each layer's count is its layer card's head figure (LayerCard.vue).
-      await page.waitForFunction(() => ['flights', 'military'].every((id) =>
-        /\d/.test(document.querySelector(`.view-context .layer-card[data-layer="${id}"] .view-context__block-head strong`)?.textContent ?? ''),
-      ), { timeout: 15000 });
+      // A number from the previous orbital view can still be in the DOM.
+      // Require the new center and both populated rows before comparing them.
+      await page.waitForFunction(async () => {
+        const { useEntityCardStore } = await import(`${window.__gevQaSourceBase}/ui/stores/entityCard.js`);
+        const store = useEntityCardStore();
+        const center = store.view?.center;
+        window.__godsEyeView.viewer.scene.requestRender();
+        return !store.card && Math.abs(center?.lat - 30.27) < 0.02
+          && Math.abs(center?.lon + 97.74) < 0.02
+          && ['flights', 'military'].every((id) =>
+            /[1-9]/.test(document.querySelector(`.view-context .layer-card[data-layer="${id}"] .view-context__block-head strong`)?.textContent ?? ''));
+      }, { timeout: 30000, polling: 200 });
       const panelVsSpoken = await evalPage(async () => {
         const { useEntityCardStore } = await import(`${window.__gevQaSourceBase}/ui/stores/entityCard.js`);
         const { contextRadiusKm, overheadRangeKm } = await import(`${window.__gevQaSourceBase}/ui/contextRadius.js`);
@@ -3157,7 +3217,7 @@ async function main() {
     let dfPrimaryFailure = null;
 
     try {
-    const dfSetup = await evalPage(async () => {
+    const dfSetup = await evalPage(async (lat, lon) => {
       const Cesium = await import('/node_modules/cesium/Build/Cesium/index.js');
       const { findGlobe } = await import(`${window.__gevQaSourceBase || '/src'}/render/rendererOf.js`);
       const gev = window.__godsEyeView;
@@ -3393,9 +3453,19 @@ async function main() {
       };
       // Read the application's surface owner, then prove it is the one
       // used by the actual poll/render path with the unchanged floor seed.
+      // The previous arrival scene observes from ~35 km. At that height
+      // the overlapping airborne control can thin out the taxi icon, which
+      // intentionally removes it from the display-floor pass (icons.js).
+      // Frame both at the airport where every aircraft draws unthinned.
+      v.camera.cancelFlight();
+      v.camera.setView({
+        destination: Cesium.Cartesian3.fromDegrees(lon, lat, reg.THIN_ALL_BELOW_M / 2),
+        orientation: { heading: 0, pitch: -Math.PI / 2, roll: 0 },
+      });
+      await window.__dfSettle(500);
       window.__dfCandidates = window.__godsEyeView.surfaceServices?.groundFloor ? ['application surface'] : [];
       return { candidates: window.__dfCandidates.length };
-    });
+    }, DF_LAT, DF_LON);
     record('display-floor: ground-floor service owner found', dfSetup.candidates > 0,
       JSON.stringify(dfSetup));
 
@@ -3495,7 +3565,7 @@ async function main() {
         const air = window.__dfFindBB(airIcao);
         const a1 = air ? window.__dfCarto(air.position) : null;
         return {
-          driftedCells, driftM, seeded,
+          driftedCells, driftM, seeded, shown: bb2?.show === true,
           beforeH: d0.h,
           afterH: d1 ? d1.h : null,
           floorUnderSprite: d1 ? gf.cachedGroundFloor(d1.lat, d1.lon) : null,
@@ -3510,11 +3580,11 @@ async function main() {
         dfDrift.driftedCells === true,
         dfDrift.error || `displayed ${Number(dfDrift.driftM).toFixed(0)} m from the fix (render delay × taxi speed)`);
 
-      const clampOk = Number.isFinite(dfDrift.afterH) && Number.isFinite(dfDrift.floorUnderSprite)
+      const clampOk = dfDrift.shown && Number.isFinite(dfDrift.afterH) && Number.isFinite(dfDrift.floorUnderSprite)
         && dfDrift.afterH >= dfDrift.floorUnderSprite + DISPLAY_FLOOR_LIFT_M - 0.5;
       record('display-floor: a grounded sprite never renders below the cell it drifted onto',
         clampOk,
-        dfDrift.error || `${Number(dfDrift.beforeH).toFixed(1)} m → ${Number(dfDrift.afterH).toFixed(1)} m against a ${Number(dfDrift.floorUnderSprite).toFixed(1)} m floor (needs >= floor + ${DISPLAY_FLOOR_LIFT_M} m)`);
+        dfDrift.error || `shown=${dfDrift.shown}, ${Number(dfDrift.beforeH).toFixed(1)} m → ${Number(dfDrift.afterH).toFixed(1)} m against a ${Number(dfDrift.floorUnderSprite).toFixed(1)} m floor (needs >= floor + ${DISPLAY_FLOOR_LIFT_M} m)`);
 
       // Discriminator: the poll path had nothing to read, so the lift can only
       // have come from the display path.

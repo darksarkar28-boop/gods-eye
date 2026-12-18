@@ -592,8 +592,9 @@ test('re-enabling a layer at globe scale makes only its new rows selectable', as
   styleManager.attachDataManager(manager);
   await show();
   await point(47.6, -122.3, 6_000_000);
-  await new Promise((resolve) => setTimeout(resolve, 0));
-  await nextTick();
+  // The index can need several event-loop turns on a busy worker. Check
+  // the first selectable row immediately once it exists, so stale rows fail.
+  await t.waitFor(() => assert.ok(row()), { timeout: 5000 });
   assert.match(row().textContent, /First dam/);
   await setEnabled(false);
   assert.equal(row(), null);
@@ -605,8 +606,7 @@ test('re-enabling a layer at globe scale makes only its new rows selectable', as
     null,
     'the retired row cannot be selected while the new index builds',
   );
-  await new Promise((resolve) => setTimeout(resolve, 0));
-  await nextTick();
+  await t.waitFor(() => assert.ok(row()), { timeout: 5000 });
   assert.match(row().textContent, /Second dam/);
   row().click();
   assert.equal(

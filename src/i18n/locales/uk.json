@@ -3813,6 +3813,9 @@
   "REFERENCE ONLY · CLAIMS UNVERIFIED": "ЛИШЕ ДЛЯ ДОВІДКИ · ТВЕРДЖЕННЯ НЕ ПЕРЕВІРЕНО",
   "Referenced items": "Згадані обʼєкти",
   "Refresh": "Оновлення",
+  "Workspace controls": "Керування робочою областю",
+  "Record changed. Refresh before editing.": "Запис змінився. Оновіть перед редагуванням.",
+  "{total} records · {writes} changes": "Записів {total} · Змін {writes}",
   "Refresh map still": "Оновити кадр на карті",
   "REFRESHING LIVE DATA": "ОНОВЛЕННЯ ДАНИХ ОНЛАЙН",
   "refreshing...": "оновлення...",
@@ -5207,9 +5210,5 @@
   "Zoom to the ISS": "Наблизити до МКС",
   "Zoom to Tiangong": "Наблизити до «Тяньгун»",
   "ΔE": "ΔСх",
-  "ΔN": "ΔПн",
-  "Workspace controls": "Керування робочою областю",
-  "Record changed. Refresh before editing.": "Запис змінився. Оновіть перед редагуванням.",
-  "{total} records · {writes} changes": "Записів {total} · Змін {writes}",
-  "paused": "Призупинено"
+  "ΔN": "ΔПн"
 }

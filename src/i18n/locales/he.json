@@ -3710,6 +3710,9 @@
   "REFERENCE ONLY · CLAIMS UNVERIFIED": "לעיון בלבד · טענות לא אומתו",
   "Referenced items": "הפריטים המוזכרים",
   "Refresh": "רענון",
+  "Workspace controls": "בקרות סביבת העבודה",
+  "Record changed. Refresh before editing.": "הרשומה השתנתה. יש לרענן לפני העריכה.",
+  "{total} records · {writes} changes": "{total} רשומות · {writes} שינויים",
   "Refresh map still": "רענון תמונת המפה",
   "REFRESHING LIVE DATA": "מרענן נתונים חיים",
   "refreshing...": "מרענן...",
@@ -5098,9 +5101,5 @@
   "Zoom to the ISS": "התקרבות לתחנת החלל",
   "Zoom to Tiangong": "התקרבות לטיאנגונג",
   "ΔE": "ΔE",
-  "ΔN": "ΔN",
-  "Workspace controls": "בקרות סביבת העבודה",
-  "Record changed. Refresh before editing.": "הרשומה השתנתה. יש לרענן לפני העריכה.",
-  "{total} records · {writes} changes": "{total} רשומות · {writes} שינויים",
-  "paused": "מושהה"
+  "ΔN": "ΔN"
 }

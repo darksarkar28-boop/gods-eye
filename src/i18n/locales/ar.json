@@ -4019,6 +4019,9 @@
   "REFERENCE ONLY · CLAIMS UNVERIFIED": "للمرجعية فقط · ادعاءات غير موثَّقة",
   "Referenced items": "العناصر المشار إليها",
   "Refresh": "التحديث",
+  "Workspace controls": "عناصر تحكم مساحة العمل",
+  "Record changed. Refresh before editing.": "تغيّر السجل. حدّث الصفحة قبل التعديل.",
+  "{total} records · {writes} changes": "السجلات {total} · التغييرات {writes}",
   "Refresh map still": "تحديث صورة الخريطة الثابتة",
   "REFRESHING LIVE DATA": "جارٍ تحديث البيانات المباشرة",
   "refreshing...": "جارٍ التحديث…",
@@ -5425,9 +5428,5 @@
   "Zoom to the ISS": "تقريب إلى المحطة الدولية",
   "Zoom to Tiangong": "تقريب إلى تيانغونغ",
   "ΔE": "Δق",
-  "ΔN": "Δش",
-  "Workspace controls": "عناصر تحكم مساحة العمل",
-  "Record changed. Refresh before editing.": "تغيّر السجل. حدّث الصفحة قبل التعديل.",
-  "{total} records · {writes} changes": "السجلات {total} · التغييرات {writes}",
-  "paused": "متوقف مؤقتًا"
+  "ΔN": "Δش"
 }

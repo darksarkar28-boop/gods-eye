@@ -107,7 +107,7 @@ function save(){
     <p v-if="!page.total">{{ t('none yet') }}</p>
     <article v-for="row of page.items" :key="row.id" :data-status="row.status">
      <strong>{{ row.title }}</strong>
-     <small>{{ row.status==='active'?t('Active'):t('paused') }} · {{ row.version }}</small>
+     <small>{{ row.status==='active'?t('Active'):t('Paused') }} · {{ row.version }}</small>
      <div v-if="removing===row.id" class="actions">
       <UiButton variant="action" class="confirm-remove" tone="danger" :disabled="busy" @click="mutate('DELETE',row,{version:row.version})">{{ t('DELETE') }}</UiButton>
       <UiButton variant="action" :disabled="busy" @click="removing=null">{{ t('Cancel') }}</UiButton>

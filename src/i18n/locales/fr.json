@@ -3710,6 +3710,9 @@
   "REFERENCE ONLY · CLAIMS UNVERIFIED": "RÉFÉRENCE SEULEMENT · AFFIRMATIONS NON VÉRIFIÉES",
   "Referenced items": "Éléments cités",
   "Refresh": "Actualisation",
+  "Workspace controls": "Gestion de l’espace de travail",
+  "Record changed. Refresh before editing.": "La fiche a changé. Actualisez avant de modifier.",
+  "{total} records · {writes} changes": "{total} fiches · {writes} modifications",
   "Refresh map still": "Actualiser l'image fixe sur la carte",
   "REFRESHING LIVE DATA": "ACTUALISATION DES DONNÉES EN DIRECT",
   "refreshing...": "actualisation…",
@@ -5098,9 +5101,5 @@
   "Zoom to the ISS": "Zoomer sur l'ISS",
   "Zoom to Tiangong": "Zoomer sur Tiangong",
   "ΔE": "ΔE",
-  "ΔN": "ΔN",
-  "Workspace controls": "Gestion de l’espace de travail",
-  "Record changed. Refresh before editing.": "La fiche a changé. Actualisez avant de modifier.",
-  "{total} records · {writes} changes": "{total} fiches · {writes} modifications",
-  "paused": "En pause"
+  "ΔN": "ΔN"
 }

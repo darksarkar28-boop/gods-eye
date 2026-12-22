@@ -3607,6 +3607,9 @@
   "REFERENCE ONLY · CLAIMS UNVERIFIED": "ENDAST REFERENS · UPPGIFTER OVERIFIERADE",
   "Referenced items": "Nämnda objekt",
   "Refresh": "Uppdatering",
+  "Workspace controls": "Hantera arbetsytan",
+  "Record changed. Refresh before editing.": "Posten ändrades. Uppdatera före redigering.",
+  "{total} records · {writes} changes": "{total} poster · {writes} ändringar",
   "Refresh map still": "Uppdatera stillbilden på kartan",
   "REFRESHING LIVE DATA": "UPPDATERAR LIVEDATA",
   "refreshing...": "uppdaterar …",
@@ -4989,9 +4992,5 @@
   "Zoom to the ISS": "Zooma in på ISS",
   "Zoom to Tiangong": "Zooma in på Tiangong",
   "ΔE": "ΔO",
-  "ΔN": "ΔN",
-  "Workspace controls": "Hantera arbetsytan",
-  "Record changed. Refresh before editing.": "Posten ändrades. Uppdatera före redigering.",
-  "{total} records · {writes} changes": "{total} poster · {writes} ändringar",
-  "paused": "Pausad"
+  "ΔN": "ΔN"
 }

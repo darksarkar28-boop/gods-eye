@@ -3504,6 +3504,9 @@
   "REFERENCE ONLY · CLAIMS UNVERIFIED": "仅供参考 · 说法未核实",
   "Referenced items": "引用条目",
   "Refresh": "刷新",
+  "Workspace controls": "工作区管理",
+  "Record changed. Refresh before editing.": "记录已更改。请先刷新再编辑。",
+  "{total} records · {writes} changes": "{total} 条记录 · {writes} 次更改",
   "Refresh map still": "刷新地图静止画面",
   "REFRESHING LIVE DATA": "正在刷新实时数据",
   "refreshing...": "刷新中…",
@@ -4880,9 +4883,5 @@
   "Zoom to the ISS": "拉近到国际空间站",
   "Zoom to Tiangong": "拉近到天宫",
   "ΔE": "ΔE",
-  "ΔN": "ΔN",
-  "Workspace controls": "工作区管理",
-  "Record changed. Refresh before editing.": "记录已更改。请先刷新再编辑。",
-  "{total} records · {writes} changes": "{total} 条记录 · {writes} 次更改",
-  "paused": "已暂停"
+  "ΔN": "ΔN"
 }

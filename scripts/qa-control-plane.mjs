@@ -32,6 +32,7 @@ try {
   });
   const origin = 'http://127.0.0.1:' + server.httpServer.address().port;
   browser = await puppeteer.launch({
+    protocolTimeout: 300000,
     headless: 'shell',
     args: [
       '--use-gl=angle',
@@ -41,11 +42,18 @@ try {
   });
   const page = await browser.newPage();
   page.setDefaultTimeout(120000);
-  await page.setViewport({ width: 1280, height: 840 });
+  await page.setViewport({ width: 1152, height: 800, deviceScaleFactor: 0.5 });
   await page.setRequestInterception(true);
   page.on('request', (req) => {
     const url = new URL(req.url());
-    if (['http:', 'https:'].includes(url.protocol) && url.origin !== origin)
+    // Avoid scheduling unrelated live traffic during the local control test.
+    const unrelated =
+      url.pathname.startsWith('/api/') &&
+      !url.pathname.startsWith('/api/v2/gods_eye/');
+    if (
+      ['http:', 'https:'].includes(url.protocol) &&
+      (url.origin !== origin || unrelated)
+    )
       void req.abort();
     else void req.continue();
   });
@@ -61,60 +69,100 @@ try {
     waitUntil: 'domcontentloaded',
     timeout: 120000,
   });
-  const click = async (s) => {
-    await page.waitForSelector(s + ':not([disabled])', { visible: true });
-    await page.click(s);
-  };
-  const wait = async (s) => page.waitForSelector(s, { visible: true });
-  const ready = async () => wait('#prod-load:not([disabled])');
-  const article = '[data-testid="prod-control-plane"] article';
-  await click('#prod-toggle');
-  await page.type('#prod-key', 'invalid');
-  await click('#prod-load');
-  await wait('[data-testid="prod-control-plane"] [role=alert]');
-  await page.click('#prod-key', { clickCount: 3 });
-  await page.keyboard.press('Backspace');
-  await page.focus('#prod-key');
-  await page.keyboard.sendCharacter(rawKey);
-  await click('#prod-load');
-  await wait('#prod-title');
-  await ready();
-  const options = await page.$$eval('#prod-feature option', (nodes) =>
-    nodes.map((n) => n.value),
-  );
-  assert.equal(options.length, 80);
-  await page.type('#prod-title', 'Release approval');
-  await click('#prod-save');
-  await wait(article);
-  await ready();
-  await click(article + ' .edit');
-  await page.type('#prod-title', ' revised');
-  await click('#prod-save');
-  await page.waitForFunction(
-    (s) => document.querySelector(s)?.textContent.includes('revised'),
-    {},
-    article,
-  );
-  await click(article + ' .toggle');
-  await wait(article + '[data-status=paused]');
-  await ready();
-  await page.select('#prod-feature', options[79]);
-  await ready();
-  assert.equal(await page.$(article), null);
-  await page.select('#prod-feature', options[0]);
-  await wait(article + '[data-status=paused]');
-  await ready();
-  await click(article + ' .remove');
-  await click(article + ' .confirm-remove');
-  await page.waitForSelector(article, { hidden: true });
-  await ready();
-  await click('#prod-close');
-  await click('#prod-toggle');
-  assert.equal(await page.$eval('#prod-key', (node) => node.value), '');
+  // Wait on the application's DOM updates. Software rendering and a background
+  // tab must not block assertions on a requestAnimationFrame callback.
+  console.log('Checking workspace controls in the production build');
+  await page.evaluate(async (credential) => {
+    async function until(selector, verify = () => true) {
+      const start = performance.now();
+      for (;;) {
+        const node = document.querySelector(selector);
+        if (node && !node.disabled && verify(node)) return node;
+        if (performance.now() - start > 60000) {
+          const alert = document.querySelector(
+            '[data-testid="prod-control-plane"] [role=alert]',
+          );
+          throw new Error(
+            'Control state timeout for ' +
+              selector +
+              ' ' +
+              (alert?.textContent || ''),
+          );
+        }
+        await new Promise((resolve) => setTimeout(resolve, 100));
+      }
+    }
+    async function click(selector) {
+      const node = await until(
+        selector,
+        (el) =>
+          el.getBoundingClientRect().width > 0 &&
+          getComputedStyle(el).visibility === 'visible',
+      );
+      node.scrollIntoView({ block: 'nearest' });
+      node.click();
+    }
+    async function input(selector, value) {
+      const field = await until(selector);
+      field.focus();
+      field.value = value;
+      field.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+    const ready = () => until('#prod-load');
+    const article = '[data-testid="prod-control-plane"] article';
+    await click('#prod-toggle');
+    await input('#prod-key', 'invalid');
+    await click('#prod-load');
+    await until('[data-testid="prod-control-plane"] [role=alert]');
+    await input('#prod-key', credential);
+    await click('#prod-load');
+    await until('#prod-title');
+    await ready();
+    const picker = await until('#prod-feature');
+    if (picker.options.length !== 80)
+      throw new Error('Missing catalog options');
+    async function choose(index) {
+      picker.selectedIndex = index;
+      picker.dispatchEvent(new Event('change', { bubbles: true }));
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      await ready();
+      await until('#prod-title');
+    }
+    await input('#prod-title', 'Release approval');
+    await click('#prod-save');
+    await until(article, (el) => el.textContent.includes('Release approval'));
+    await ready();
+    await click(article + ' .edit');
+    await input('#prod-title', 'Release approval revised');
+    await click('#prod-save');
+    await until(article, (el) => el.textContent.includes('revised'));
+    await click(article + ' .toggle');
+    await until(article + '[data-status=paused]');
+    await ready();
+    await choose(79);
+    if (document.querySelector(article))
+      throw new Error('Record leaked between features');
+    await choose(0);
+    await until(article + '[data-status=paused]');
+    await click(article + ' .remove');
+    await click(article + ' .confirm-remove');
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    await ready();
+    await until('#prod-title');
+    if (document.querySelector(article))
+      throw new Error('Deleted record still visible');
+    await click('#prod-close');
+    await click('#prod-toggle');
+    if ((await until('#prod-key')).value !== '')
+      throw new Error('Key retained after close');
+  }, rawKey);
   assert.deepEqual(errors, []);
   console.log(
     'PASS: rejected key, authorized catalog (80), create, edit, pause, feature switch, delete, key clearance',
   );
+} catch (error) {
+  console.error('Control journey failed', error.message);
+  throw error;
 } finally {
   await browser?.close();
   await server?.close();

@@ -14,6 +14,7 @@ npm audit --omit=dev
 node scripts/ci/run-tests-json.mjs --out /tmp/gods-eye-evidence.json \
   server/auth/authGuard.test.mjs server/ci/verifyPrEvidence.test.mjs \
   src/tooling/viteBuild.test.mjs src/tooling/applicationHtml.test.mjs \
+  src/ui/kit/viewControls.test.mjs src/i18n/catalog.test.mjs \
   server/prod/*.test.mjs server/standalone/browserChunks.test.mjs \
   src/render/cesium/drawIconMoves.test.mjs src/render/unboundCamera.test.mjs
 node scripts/ci/verify-pr-evidence.mjs --test-report /tmp/gods-eye-evidence.json --staged

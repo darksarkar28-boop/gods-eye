@@ -8,6 +8,8 @@ const root='/api/v2/gods_eye';
 const open=ref(false), key=ref(''), slug=ref(''), features=ref([]), busy=ref(false), failure=ref('');
 const page=ref(null), title=ref(''), editing=ref(null), removing=ref(null);
 const write=ref(false), remove=ref(false);
+const titleLength=computed(()=>Array.from(title.value.trim()).length);
+const validTitle=computed(()=>titleLength.value>=3 && titleLength.value<=160);
 const choices=computed(()=>features.value.map(f=>({value:f.slug,label:f.featureId+' · '+f.label})));
 let active=null;
 let pending=null;
@@ -30,7 +32,6 @@ async function run(task){
  if(busy.value)return;
  const signal=new AbortController();
  active=signal; busy.value=true; failure.value='';
- const timeout=setTimeout(()=>signal.abort(),15000);
  const send=async(path,method='GET',body)=>{
   const headers={};
   if(key.value.trim())headers['x-api-key']=key.value.trim();
@@ -40,10 +41,11 @@ async function run(task){
    headers['content-type']='application/json';
    headers['idempotency-key']=pending.key;
   }
-  const response=await fetch(root+path,{method,headers,body:body?JSON.stringify(body):undefined,credentials:'same-origin',redirect:'error',cache:'no-store',signal:signal.signal});
+  const requestSignal=AbortSignal.any([signal.signal,AbortSignal.timeout(15000)]);
+  const response=await fetch(root+path,{method,headers,body:body?JSON.stringify(body):undefined,credentials:'same-origin',redirect:'error',cache:'no-store',signal:requestSignal});
   if(!response.ok)throw Object.assign(new Error(),{status:response.status});
   const result=await response.json();
-  signal.signal.throwIfAborted();
+  requestSignal.throwIfAborted();
   if(body)pending=null;
   return result;
  };
@@ -52,7 +54,7 @@ async function run(task){
   if(active!==signal)return;
   if([401,403].includes(error.status)){page.value=null;features.value=[];clearForm();pending=null;}
   failure.value=error.status===409?t('Record changed. Refresh before editing.'):error.status===401?t('KEY REJECTED'):t('Error: {message}',{message:error.status?'HTTP '+error.status:t('LOAD FAILED')});
- }finally{clearTimeout(timeout);if(active===signal){active=null;busy.value=false;}}
+ }finally{if(active===signal){active=null;busy.value=false;}}
 }
 async function list(send,offset=0){
  const next=await send('/'+slug.value+'/control?limit=10&offset='+offset);
@@ -69,7 +71,9 @@ function refresh(offset=0){
  });
 }
 function select(value){
- slug.value=value; page.value=null;clearForm();pending=null;refresh();
+ if(busy.value)return;
+ slug.value=value; page.value=null;clearForm();pending=null;
+ return run(send=>list(send));
 }
 function mutate(method,record,data){
  return run(async send=>{
@@ -80,6 +84,7 @@ function mutate(method,record,data){
  });
 }
 function save(){
+ if(!validTitle.value)return;
  const row=editing.value;
  return mutate(row?'PATCH':'POST',row,row?{title:title.value,version:row.version}:{title:title.value});
 }
@@ -100,8 +105,8 @@ function save(){
    <template v-if="page">
     <p role="status">{{ t('{total} records · {writes} changes',{total:page.total,writes:page.writes}) }}</p>
     <form v-if="write" @submit.prevent="save">
-     <input id="prod-title" :aria-label="t('Notes')" :placeholder="t('Notes')" v-model.trim="title" required minlength="3" maxlength="160" :disabled="busy"/>
-     <UiButton id="prod-save" type="submit" variant="primary" :disabled="busy||title.length<3">{{ editing?t('Save'):t('ADD') }}</UiButton>
+     <input id="prod-title" :aria-label="t('Notes')" :placeholder="t('Notes')" v-model.trim="title" required maxlength="320" :aria-invalid="title.length>0&&!validTitle" :disabled="busy"/>
+     <UiButton id="prod-save" type="submit" variant="primary" :disabled="busy||!validTitle">{{ editing?t('Save'):t('ADD') }}</UiButton>
      <UiButton v-if="editing" type="button" variant="action" :disabled="busy" @click="clearForm">{{ t('Cancel') }}</UiButton>
     </form>
     <p v-if="!page.total">{{ t('none yet') }}</p>

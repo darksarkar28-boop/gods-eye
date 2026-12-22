@@ -367,5 +367,10 @@
   },
   "overrides": {
     "sourcemap-codec": "npm:@jridgewell/sourcemap-codec@1.5.5"
+  },
+  "allowScripts": {
+    "esbuild@0.25.12": true,
+    "puppeteer@25.16.0": true,
+    "vue-demi@0.14.10": true
   }
 }

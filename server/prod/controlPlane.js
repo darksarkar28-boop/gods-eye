@@ -55,11 +55,16 @@ function validate(method, body) {
   )
     rejectRequest(400, 'VERSION_REQUIRED');
   if (method === 'POST' || 'title' in body) {
-    if (typeof body.title !== 'string' || /[\x00-\x1f\x7f]/.test(body.title))
+    if (
+      typeof body.title !== 'string' ||
+      !body.title.isWellFormed() ||
+      /[\x00-\x1f\x7f]/.test(body.title)
+    )
       rejectRequest(400, 'INVALID_TITLE');
     body.title = body.title.trim();
-    if (body.title.length < 3 || body.title.length > 160)
-      rejectRequest(400, 'INVALID_TITLE');
+    // SQLite length() counts Unicode code points, unlike String.length.
+    const length = Array.from(body.title).length;
+    if (length < 3 || length > 160) rejectRequest(400, 'INVALID_TITLE');
   }
   if ('status' in body && !['active', 'paused'].includes(body.status))
     rejectRequest(400, 'INVALID_STATUS');
@@ -84,7 +89,11 @@ function audit(db, keys, actor, method, record) {
       .get(...keys)?.event_hash || '0'.repeat(64);
   const event = buildCloudEvent({
     type: 'control.' + method.toLowerCase(),
-    source: basePath + '/' + feature.toLowerCase() + '/control',
+    source:
+      basePath +
+      '/' +
+      feature.slice('control:'.length).toLowerCase() +
+      '/control',
     subject: record.id,
     tenantId: tenant,
     data: { actor, version: record.version, checksum: sha256Json(record) },
@@ -180,6 +189,7 @@ export function createControlPlane({ db, signingSecret }) {
       if (parts.length === 1 && parts[0] === 'control') {
         permit(principal, 'read');
         if (method !== 'GET') rejectRequest(405, 'METHOD_NOT_ALLOWED');
+        if (parsedUrl.searchParams.size) rejectRequest(400, 'INVALID_QUERY');
         sendJson(res, 200, {
           features: controlFeatures,
           canWrite:

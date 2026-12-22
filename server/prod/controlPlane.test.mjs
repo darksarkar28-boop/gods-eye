@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
+import { backup } from 'node:sqlite';
 import { mkdtempSync, rmSync, symlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
@@ -100,6 +101,7 @@ test('catalog matches 80 distinct slugs and short aliases', async (t) => {
     assert.deepEqual(b.data, a.data);
   }
   assert.equal((await request('GET', '/other/control')).status, 404);
+  assert.equal((await request('GET', '/control?tenant=blue')).status, 400);
   assert.equal((await request('PUT')).status, 405);
 });
 
@@ -244,6 +246,7 @@ test('versions prevent lost edits and deletion, the hash chain survives deletion
   assert.equal(history.length, 3);
   let prevHash = '0'.repeat(64);
   for (const row of history) {
+    assert.equal(JSON.parse(row.envelope_json).source, basePath + path);
     assert.equal(row.prev_hash, prevHash);
     prevHash = sha256Json({
       prevHash,
@@ -303,6 +306,71 @@ test('invalid bodies, content type, version and page boundaries are rejected', a
     (await request('GET', path + '?limit=1&offset=1')).data.items,
     [],
   );
+});
+
+test('title lengths match SQLite code points through creation and edits', async (t) => {
+  const { request } = await fixture(t);
+  const globe = String.fromCodePoint(0x1f30d);
+  for (const title of [globe + 'A', globe.repeat(161), 'bad\ud800'])
+    assert.equal((await request('POST', path, { title })).status, 400);
+  const created = await request('POST', path, {
+    title: ' ' + globe.repeat(3) + ' ',
+  });
+  assert.equal(created.status, 201);
+  assert.equal(created.data.title, globe.repeat(3));
+  const target = path + '/' + created.data.id;
+  const title = globe.repeat(160);
+  const updated = await request('PATCH', target, { version: 1, title });
+  assert.equal(updated.status, 200);
+  assert.equal(updated.data.title, title);
+  assert.equal((await request()).data.writes, 2);
+});
+
+test('SQLite online backup restores the committed version, replay receipt and tenant isolation', async (t) => {
+  const { request, db } = await fixture(t);
+  const key = randomUUID();
+  const created = await request('POST', path, post, headers(), key);
+  assert.equal(created.status, 201);
+  const file = temp(t);
+  await backup(db, file);
+  const target = path + '/' + created.data.id;
+  assert.equal((await request('DELETE', target, { version: 1 })).status, 200);
+  const restored = openProdDatabase(file);
+  try {
+    assert.equal(
+      restored.db.prepare('PRAGMA integrity_check').get().integrity_check,
+      'ok',
+    );
+    const api = createControlPlane({ db: restored.db, signingSecret: secret });
+    const origin = await start(t, (req, res) => api.handleRequest(req, res));
+    const response = await fetch(origin + basePath + path, {
+      method: 'POST',
+      headers: {
+        ...headers(),
+        'content-type': 'application/json',
+        'idempotency-key': key,
+      },
+      body: JSON.stringify(post),
+    });
+    assert.equal(response.status, 201);
+    assert.deepEqual(await response.json(), created.data);
+    const other = await fetch(origin + basePath + target, {
+      headers: headers({ tenantId: 'blue' }),
+    });
+    assert.equal(other.status, 404);
+    await other.arrayBuffer();
+    for (const table of [
+      'control_records',
+      'usage_ledger',
+      'gods_eye_audit_events',
+    ])
+      assert.equal(
+        restored.db.prepare('SELECT count(*) n FROM ' + table).get().n,
+        1,
+      );
+  } finally {
+    restored.close();
+  }
 });
 
 test('a ledger failure rolls back the control, audit and receipt and redacts SQL', async (t) => {

@@ -128,6 +128,14 @@ try {
       await ready();
       await until('#prod-title');
     }
+    const globe = String.fromCodePoint(0x1f30d);
+    await input('#prod-title', globe.repeat(2));
+    await until(
+      '#prod-title',
+      () => document.querySelector('#prod-save').disabled,
+    );
+    await input('#prod-title', globe.repeat(160));
+    await until('#prod-save');
     await input('#prod-title', 'Release approval');
     await click('#prod-save');
     await until(article, (el) => el.textContent.includes('Release approval'));

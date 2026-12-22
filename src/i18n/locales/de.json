@@ -4989,5 +4989,9 @@
   "Zoom to the ISS": "Auf die ISS zoomen",
   "Zoom to Tiangong": "Auf Tiangong zoomen",
   "ΔE": "ΔO",
-  "ΔN": "ΔN"
+  "ΔN": "ΔN",
+  "Workspace controls": "Arbeitsbereich verwalten",
+  "Record changed. Refresh before editing.": "Eintrag geändert. Vor der Bearbeitung aktualisieren.",
+  "{total} records · {writes} changes": "{total} Einträge · {writes} Änderungen",
+  "paused": "Pausiert"
 }

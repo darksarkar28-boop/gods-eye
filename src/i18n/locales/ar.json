@@ -5425,5 +5425,9 @@
   "Zoom to the ISS": "تقريب إلى المحطة الدولية",
   "Zoom to Tiangong": "تقريب إلى تيانغونغ",
   "ΔE": "Δق",
-  "ΔN": "Δش"
+  "ΔN": "Δش",
+  "Workspace controls": "عناصر تحكم مساحة العمل",
+  "Record changed. Refresh before editing.": "تغيّر السجل. حدّث الصفحة قبل التعديل.",
+  "{total} records · {writes} changes": "السجلات {total} · التغييرات {writes}",
+  "paused": "متوقف مؤقتًا"
 }

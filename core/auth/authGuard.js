@@ -117,12 +117,15 @@ export function verifyPrincipalToken(token, secret, nowMs = Date.now()) {
       !parsed.tenantId.trim() ||
       typeof parsed.actorId !== 'string' ||
       !parsed.actorId.trim() ||
-      !Array.isArray(parsed.roles)
+      !Array.isArray(parsed.roles) ||
+      !parsed.roles.every((v) => typeof v === 'string') ||
+      !Array.isArray(parsed.permissions) ||
+      !parsed.permissions.every((v) => typeof v === 'string')
     ) {
       return null;
     }
     const nowSec = Math.floor(nowMs / 1000);
-    if (typeof parsed.exp !== 'number' || parsed.exp <= nowSec) {
+    if (!Number.isSafeInteger(parsed.exp) || parsed.exp <= nowSec) {
       return null;
     }
     return Object.freeze({
@@ -148,14 +151,21 @@ function normalizeHeaders(headers = {}) {
 }
 
 function parseCookies(cookieHeader) {
-  const result = {};
+  const result = Object.create(null);
   if (typeof cookieHeader !== 'string' || !cookieHeader.trim()) return result;
   for (const pair of cookieHeader.split(';')) {
     const idx = pair.indexOf('=');
     if (idx <= 0) continue;
     const key = pair.slice(0, idx).trim();
     const val = pair.slice(idx + 1).trim();
-    if (key) result[key] = decodeURIComponent(val);
+    if (key === 'gods_eye_session') {
+      if (Object.hasOwn(result, key)) return {};
+      try {
+        result[key] = decodeURIComponent(val);
+      } catch {
+        return {};
+      }
+    }
   }
   return result;
 }
@@ -204,39 +214,56 @@ export function createAuthGuard(options = {}) {
     ) {
       const token = authHeader.slice(7).trim();
       principal = verifyPrincipalToken(token, getSecret(), now());
-    } else if (typeof apiKeyHeader === 'string' && apiKeyHeader.trim()) {
+    } else if (
+      !authHeader &&
+      typeof apiKeyHeader === 'string' &&
+      apiKeyHeader.trim()
+    ) {
       if (typeof findApiKeyByHash === 'function') {
         const keyHash = sha256Hex(apiKeyHeader.trim());
         const record = await findApiKeyByHash(keyHash);
         if (
           record &&
-          !record.revokedAt &&
-          !record.revoked_at &&
-          (!record.expiresAt || Date.parse(record.expiresAt) > now()) &&
-          (!record.expires_at || Date.parse(record.expires_at) > now()) &&
+          record.revokedAt == null &&
+          record.revoked_at == null &&
+          (record.expiresAt == null || Date.parse(record.expiresAt) > now()) &&
+          (record.expires_at == null ||
+            Date.parse(record.expires_at) > now()) &&
           typeof (record.tenantId ?? record.tenant_id) === 'string' &&
           typeof (record.actorId ?? record.actor_id) === 'string'
         ) {
-          const roles = Array.isArray(record.roles)
-            ? record.roles.map(String)
-            : typeof record.roles_json === 'string'
-              ? JSON.parse(record.roles_json)
-              : [];
-          const permissions = Array.isArray(record.permissions)
-            ? record.permissions.map(String)
-            : typeof record.permissions_json === 'string'
-              ? JSON.parse(record.permissions_json)
-              : [];
-          principal = Object.freeze({
-            tenantId: String(record.tenantId ?? record.tenant_id).trim(),
-            actorId: String(record.actorId ?? record.actor_id).trim(),
-            roles: Object.freeze(roles),
-            permissions: Object.freeze(permissions),
-            authMethod: 'api_key_sha256',
-          });
+          const claimList = (claim, json) => {
+            try {
+              const values = claim ?? JSON.parse(json ?? '[]');
+              return Array.isArray(values) &&
+                values.every((v) => typeof v === 'string')
+                ? values
+                : null;
+            } catch {
+              return null;
+            }
+          };
+          const roles = claimList(record.roles, record.roles_json);
+          const permissions = claimList(
+            record.permissions,
+            record.permissions_json,
+          );
+          if (
+            roles &&
+            permissions &&
+            (record.tenantId ?? record.tenant_id).trim() &&
+            (record.actorId ?? record.actor_id).trim()
+          )
+            principal = Object.freeze({
+              tenantId: String(record.tenantId ?? record.tenant_id).trim(),
+              actorId: String(record.actorId ?? record.actor_id).trim(),
+              roles: Object.freeze(roles),
+              permissions: Object.freeze(permissions),
+              authMethod: 'api_key_sha256',
+            });
         }
       }
-    } else if (cookies.gods_eye_session) {
+    } else if (!authHeader && !apiKeyHeader && cookies.gods_eye_session) {
       const verified = verifyPrincipalToken(
         cookies.gods_eye_session,
         getSecret(),

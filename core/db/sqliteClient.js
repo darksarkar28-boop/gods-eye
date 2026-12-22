@@ -154,7 +154,19 @@ export function encryptAes256Gcm(plaintext, keyMaterial) {
  * @returns {string}
  */
 export function decryptAes256Gcm(envelope, keyMaterial) {
-  if (!envelope || envelope.alg !== 'AES-256-GCM') {
+  const validPart = (value, size) =>
+    typeof value === 'string' &&
+    Buffer.from(value, 'base64').toString('base64') === value &&
+    (size === undefined || Buffer.from(value, 'base64').length === size);
+  if (
+    !envelope ||
+    envelope.alg !== 'AES-256-GCM' ||
+    typeof keyMaterial !== 'string' ||
+    keyMaterial.length < 16 ||
+    !validPart(envelope.iv, 12) ||
+    !validPart(envelope.tag, 16) ||
+    !validPart(envelope.ciphertext)
+  ) {
     throw new Error('Invalid AES-256-GCM envelope');
   }
   const key = crypto.createHash('sha256').update(keyMaterial, 'utf8').digest();
@@ -199,11 +211,18 @@ export function openProdDatabase(dbPath = ':memory:') {
     fs.mkdirSync(path.dirname(dbPath), { recursive: true });
   }
   const db = new DatabaseSync(dbPath);
-  db.exec('PRAGMA foreign_keys = ON;');
-  if (dbPath !== ':memory:') {
-    db.exec('PRAGMA journal_mode = WAL;');
+  try {
+    db.exec(
+      'PRAGMA foreign_keys = ON; PRAGMA busy_timeout=3000; PRAGMA recursive_triggers=ON;',
+    );
+    if (dbPath !== ':memory:') {
+      db.exec('PRAGMA journal_mode = WAL;');
+    }
+    runMigrations(db);
+  } catch (error) {
+    db.close();
+    throw error;
   }
-  runMigrations(db);
   return {
     db,
     dbPath,
@@ -234,11 +253,18 @@ export function runMigrations(db) {
   const insertStmt = db.prepare(
     'INSERT INTO schema_migrations (version, applied_at) VALUES (?, ?)',
   );
-  for (const file of files) {
-    if (checkStmt.get(file)) continue;
-    const sql = fs.readFileSync(path.join(MIGRATIONS_DIR, file), 'utf8');
-    db.exec(sql);
-    insertStmt.run(file, new Date().toISOString());
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    for (const file of files) {
+      if (checkStmt.get(file)) continue;
+      const sql = fs.readFileSync(path.join(MIGRATIONS_DIR, file), 'utf8');
+      db.exec(sql);
+      insertStmt.run(file, new Date().toISOString());
+    }
+    db.exec('COMMIT');
+  } catch (error) {
+    db.exec('ROLLBACK');
+    throw error;
   }
 }
 
@@ -254,7 +280,7 @@ export function seedApiKey(
   const keyId = id || `key_${crypto.randomUUID()}`;
   const keyHash = sha256Hex(rawKey);
   db.prepare(
-    `INSERT OR REPLACE INTO api_keys
+    `INSERT INTO api_keys
       (id, tenant_id, actor_id, key_hash, roles_json, permissions_json, created_at, revoked_at)
      VALUES (?, ?, ?, ?, ?, ?, ?, NULL)`,
   ).run(
@@ -286,8 +312,8 @@ export function createApiKeyLookup(db) {
       keyId: row.id,
       tenantId: row.tenant_id,
       actorId: row.actor_id,
-      roles: JSON.parse(row.roles_json),
-      permissions: JSON.parse(row.permissions_json),
+      roles_json: row.roles_json,
+      permissions_json: row.permissions_json,
     };
   };
 }
@@ -415,7 +441,7 @@ export function createSqliteRepository({
       .prepare(
         `SELECT event_hash FROM gods_eye_audit_events
          WHERE tenant_id = ? AND feature_id = ?
-         ORDER BY created_at DESC, rowid DESC LIMIT 1`,
+         ORDER BY rowid DESC LIMIT 1`,
       )
       .get(tenantId, featureId);
     const prevHash = prev ? prev.event_hash : '0'.repeat(64);
@@ -446,7 +472,7 @@ export function createSqliteRepository({
     return { envelope, prevHash, eventHash };
   };
 
-  return {
+  const repository = {
     getIdempotent({ tenantId, idempotencyKey }) {
       if (!idempotencyKey) return null;
       const row = db
@@ -676,7 +702,7 @@ export function createSqliteRepository({
       return { record, audit };
     },
 
-    delete({ tenantId, id, actorId }) {
+    delete({ tenantId, id, actorId, expectedVersion }) {
       const existing = this.getById({ tenantId, id });
       if (!existing) {
         const err = new Error(`Entity not found: ${id}`);
@@ -684,14 +710,28 @@ export function createSqliteRepository({
         err.code = 'NOT_FOUND';
         throw err;
       }
-      db.prepare(
-        `DELETE FROM gods_eye_audit_events
-         WHERE tenant_id = ? AND feature_id = ? AND entity_id = ?`,
-      ).run(tenantId, featureId, id);
-      db.prepare(`DELETE FROM ${tableName} WHERE id = ? AND tenant_id = ?`).run(
-        id,
+      if (expectedVersion !== undefined && expectedVersion !== existing.version)
+        throw Object.assign(new Error('Stale version'), {
+          statusCode: 409,
+          code: 'VERSION_CONFLICT',
+        });
+      const result = db
+        .prepare(
+          `DELETE FROM ${tableName} WHERE id = ? AND tenant_id = ? AND version = ?`,
+        )
+        .run(id, tenantId, existing.version);
+      if (!result.changes)
+        throw Object.assign(new Error('Stale version'), {
+          statusCode: 409,
+          code: 'VERSION_CONFLICT',
+        });
+      appendAudit({
         tenantId,
-      );
+        entityId: id,
+        actorId,
+        action: 'deleted',
+        data: { id, version: existing.version },
+      });
       return { deleted: true, id, deletedBy: actorId };
     },
 
@@ -723,4 +763,21 @@ export function createSqliteRepository({
       }));
     },
   };
+
+  // Couple the domain write and its audit record, even inside caller transactions.
+  for (const op of ['create', 'update', 'delete']) {
+    const action = repository[op];
+    repository[op] = (args) => {
+      db.exec('SAVEPOINT domain_write');
+      try {
+        const result = action.call(repository, args);
+        db.exec('RELEASE domain_write');
+        return result;
+      } catch (error) {
+        db.exec('ROLLBACK TO domain_write; RELEASE domain_write');
+        throw error;
+      }
+    };
+  }
+  return repository;
 }

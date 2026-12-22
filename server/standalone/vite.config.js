@@ -1,3 +1,4 @@
+import { browserChunks } from './browserChunks.js';
 import { fileURLToPath } from 'node:url';
 import { defineConfig, loadEnv } from 'vite';
 import { resolveAllowedHosts } from '../../build/allowedHosts.js';
@@ -40,7 +41,7 @@ export function standaloneConfig(
 ) {
   applyEnvFiles(() => loadEnv(mode, root, ''));
   const tools = standaloneVoiceTools();
-  return createBrowserViteConfig({
+  const config = createBrowserViteConfig({
     plugins: [
       ...localProviderPlugins({
         realtime: { tools },
@@ -63,6 +64,9 @@ export function standaloneConfig(
     allowedHosts: resolveAllowedHosts(process.env.GEV_ALLOWED_HOSTS),
     command,
   });
+  if (command === 'build' && mode !== 'panel')
+    config.build.rollupOptions = browserChunks();
+  return config;
 }
 
 export default defineConfig(standaloneConfig);

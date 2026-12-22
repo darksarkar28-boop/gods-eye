@@ -5098,5 +5098,9 @@
   "Zoom to the ISS": "התקרבות לתחנת החלל",
   "Zoom to Tiangong": "התקרבות לטיאנגונג",
   "ΔE": "ΔE",
-  "ΔN": "ΔN"
+  "ΔN": "ΔN",
+  "Workspace controls": "בקרות סביבת העבודה",
+  "Record changed. Refresh before editing.": "הרשומה השתנתה. יש לרענן לפני העריכה.",
+  "{total} records · {writes} changes": "{total} רשומות · {writes} שינויים",
+  "paused": "מושהה"
 }

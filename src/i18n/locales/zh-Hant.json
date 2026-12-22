@@ -4880,5 +4880,9 @@
   "Zoom to the ISS": "拉近到國際空間站",
   "Zoom to Tiangong": "拉近到天宮",
   "ΔE": "ΔE",
-  "ΔN": "ΔN"
+  "ΔN": "ΔN",
+  "Workspace controls": "工作區管理",
+  "Record changed. Refresh before editing.": "記錄已更改。請先刷新再編輯。",
+  "{total} records · {writes} changes": "{total} 條記錄 · {writes} 次更改",
+  "paused": "已暫停"
 }

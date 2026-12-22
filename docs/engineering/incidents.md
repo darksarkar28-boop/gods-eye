@@ -1,8 +1,8 @@
-# Incident & Failure Mode Playbook (`gods-eye`)
+# Control incidents
 
-## Fail-Closed Security & Availability Rules
-1. **Authentication & Secret Failures:** If `GODS_EYE_AUTH_SECRET` is unset or shorter than 32 characters, token verification fails closed (`401`). Never substitute a hardcoded fallback secret.
-2. **Spoofed Identity Headers:** Any request presenting `x-tenant-id`, `x-actor-id`, `x-actor-roles`, or `x-actor-permissions` without a verified credential is rejected with `401`; any mismatch against the verified credential is rejected with `403`.
-3. **Degraded Pool Fallback (`[SES-2]`):** When downstream spatial/tile/graph pools degrade, services enter per-tenant deterministic circuit-breaker fallback (`<500ms` budget) and emit an explicit `degraded: true` status with audit checksums.
-4. **Optimistic Concurrency & Idempotency:** Stale `expectedVersion` writes return `409 Conflict`; duplicate `Idempotency-Key` requests within the same tenant return the cached deterministic response without double-applying mutations or double-charging usage ledgers.
-5. **Tracker Issue Safety:** Never commit `Closes #1`, `Closes #19`, or `Closes #20`. Always reference `Part of #<tracker> (<FEATURE_IDs>)`.
+- **401 or 403.** Check expiry, revocation, the session origin, principal role and operation scopes. Never log raw headers, keys or cookies. Rotate exposed keys using the operator CLI. A missing secret prevents route startup.
+- **409.** Refresh before retrying an edit. A reused key with a different body is a separate conflict. Keep the original request ID only for an exact retry.
+- **429.** Honor Retry-After. Inspect request rates by workspace, then find clients stuck in retry loops. Never disable the tenant limit.
+- **500 or 503.** Stop automated writes. Verify file ownership, free space, WAL locks and required settings. Take a consistent backup, check SQLite integrity on a copy, verify migrations and compare the audit chain and usage counts. A failed mutation must leave no partial charge or record.
+- **Lost database or failed rollout.** Follow the restore drill in [control-plane.md](control-plane.md) and reconcile acknowledged operations before reopening traffic. Never fabricate records or report a successful mutation on an unavailable store.
+- **Feature provider outage.** The control catalog supplies operational records. Domain owners must independently measure their degraded behavior, publish the source timestamp and report unavailable data. A circuit breaker helper alone gives no latency guarantee.

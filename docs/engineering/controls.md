@@ -1,13 +1,7 @@
-# Engineering Controls & Governance (`gods-eye`)
+# Engineering controls
 
-## Enforced Repository Controls
-- **Two-Job Hardened CI Gate (`.github/workflows/gods-eye-verification-gate.yml`):**
-  - Pinned commit-SHA GitHub Actions with `step-security/harden-runner`.
-  - Least-privilege `contents: read` permissions on `pull_request`.
-  - Zero `continue-on-error: true` steps.
-  - Mandatory `verify-pr-evidence.mjs` diff + JSON test report validation.
-- **Branch Protection (`ci/main-rules.json`, `ci/protect-main.sh`):**
-  - Requires pull requests with passing `Policy & Diff Evidence Gate` and `Format, Boundaries, Build & Regression Gate` checks before merging into `main`.
-  - Blocks force pushes and branch deletions on `main`.
-- **Code Ownership (`.github/CODEOWNERS`):**
-  - `@darksarkar28-boop` owns all repository paths, including `core/auth/`, `scripts/ci/`, `.github/workflows/`, `docs/engineering/`, and `ci/`.
+The active jobs are defined in [.github/workflows/ci.yml](../../.github/workflows/ci.yml). They check the two supported Node versions, the Street Level browser scenarios and onboarding on Windows. Local evidence commands are listed in [verification.md](verification.md). Inspect the actual run for the exact commit under review.
+
+The proposed policy in `ci/main-rules.json` and installer in `ci/protect-main.sh` do not establish live branch protection. Do not apply rules referencing jobs that are absent. Review job names, permissions, event coverage and the repository's existing rules before separately authorizing any change. The Foundation adds no workflow files. CODEOWNERS describes review ownership. Approval enforcement depends on the host configuration.
+
+Production routes require verified identity, least privilege, persistent tenant-scoped access, bounded input, immutable evidence and executable failure tests. See [control-plane.md](control-plane.md) for the shared boundary. Independent domain routes need their own registration and acceptance evidence.

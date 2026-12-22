@@ -4880,5 +4880,9 @@
   "Zoom to the ISS": "ISSにズーム",
   "Zoom to Tiangong": "天宮にズーム",
   "ΔE": "ΔE",
-  "ΔN": "ΔN"
+  "ΔN": "ΔN",
+  "Workspace controls": "ワークスペースの管理",
+  "Record changed. Refresh before editing.": "レコードが変更されました。編集前に再読み込みしてください。",
+  "{total} records · {writes} changes": "レコード {total} 件 · 変更 {writes} 件",
+  "paused": "一時停止中"
 }

@@ -5207,5 +5207,9 @@
   "Zoom to the ISS": "Приблизить к МКС",
   "Zoom to Tiangong": "Приблизить к «Тяньгун»",
   "ΔE": "ΔВ",
-  "ΔN": "ΔС"
+  "ΔN": "ΔС",
+  "Workspace controls": "Управление рабочей областью",
+  "Record changed. Refresh before editing.": "Запись изменилась. Обновите перед редактированием.",
+  "{total} records · {writes} changes": "Записей {total} · Изменений {writes}",
+  "paused": "Приостановлено"
 }

@@ -4989,5 +4989,9 @@
   "Zoom to the ISS": "Zooma in på ISS",
   "Zoom to Tiangong": "Zooma in på Tiangong",
   "ΔE": "ΔO",
-  "ΔN": "ΔN"
+  "ΔN": "ΔN",
+  "Workspace controls": "Hantera arbetsytan",
+  "Record changed. Refresh before editing.": "Posten ändrades. Uppdatera före redigering.",
+  "{total} records · {writes} changes": "{total} poster · {writes} ändringar",
+  "paused": "Pausad"
 }

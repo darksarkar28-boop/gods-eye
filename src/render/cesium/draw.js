@@ -2674,38 +2674,35 @@ export function createCesiumDraw({
     const n = list.length;
     const entries = patchedEntries;
     const images = patchedImages;
-    let ok = true;
+    let matched = 0;
     for (let i = 0; i < n; i++) {
       const entry = drawn.get(list[i].id);
-      if (!entry) {
-        ok = false;
-        break;
-      }
+      if (!entry) break;
       const ref = list[i].image;
-      if (gpu.wants(list[i], ref)) {
-        ok = false;
-        break;
-      }
+      if (gpu.wants(list[i], ref)) break;
       const image = iconImage(record, ref);
       if (
         image === undefined ||
         imageKeyOf(image) !== entry.image ||
         (isKeyed(image) && image.canvas !== entry.canvas)
-      ) {
-        ok = false;
+      )
         break;
-      }
       entries[i] = entry;
       images[i] = image;
+      matched++;
     }
+    const ok = matched === n;
     if (ok)
       for (let i = 0; i < n; i++) {
         record.items.set(list[i].id, list[i]);
         patchIcon(record, entries[i], list[i], images[i]);
       }
-    // Held only for this pass: what it looked up is let go.
-    entries.fill(undefined, 0, n);
-    images.fill(undefined, 0, n);
+    // V8 can reallocate both backing stores on a full fill(undefined).
+    // Clear only the references acquired, even after a partial miss.
+    for (let i = 0; i < matched; i++) {
+      entries[i] = undefined;
+      images[i] = undefined;
+    }
     return ok;
   }
 

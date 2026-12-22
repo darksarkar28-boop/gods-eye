@@ -149,7 +149,19 @@ test('build helper does not discover environment values or construct local provi
 });
 
 test('root config keeps the standalone provider order', () => {
-  const config = standaloneConfig({ mode: 'test' }, { nominatimStorageDir });
+  const registered = standaloneConfig(
+    { mode: 'test' },
+    { nominatimStorageDir },
+  );
+  // Check the exact insertion point separately, then verify all original
+  // providers in order. Adding a provider upstream leaves this contract intact.
+  const names = registered.plugins.map((plugin) => plugin.name);
+  const index = names.indexOf('prod-batch1-api');
+  assert.ok(index > 0);
+  assert.equal(names.lastIndexOf('prod-batch1-api'), index);
+  assert.equal(names[index - 1], 'conformance-references');
+  assert.equal(names[index + 1], 'api-not-found');
+  const config = { plugins: registered.plugins.toSpliced(index, 1) };
   const standaloneProviders = config.plugins
     .slice(4, -8)
     .map((plugin) => plugin.name);

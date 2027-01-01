@@ -8,6 +8,7 @@ import UiSegmented from '../../kit/UiSegmented.vue';
 import { useDisplayStore } from '../../stores/display.js';
 import DrawMarkList from './DrawMarkList.vue';
 import DrawSwatches from './DrawSwatches.vue';
+import WatchZonePanel from './WatchZonePanel.vue';
 
 // TOOLS ▸ Draw: the toggle, the shape and the colour for the next shape,
 // the hint, and the drawn shapes' rows. The draw tool publishes
@@ -43,5 +44,6 @@ const shapeOptions = computed(() => [
       <span class="draw-hint" id="draw-hint" aria-live="polite">{{ draw?.hint ?? '' }}</span>
     </div>
     <DrawMarkList />
+    <WatchZonePanel />
   </div>
 </template>

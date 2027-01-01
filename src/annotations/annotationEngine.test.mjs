@@ -2041,6 +2041,41 @@ test('hand-drawn marks: remove, hide, clear, expiry and framing have their effec
   );
 });
 
+test('a saved ring can be framed at the dateline without adding a drawing', (t) => {
+  installAnimationFrameStubs(t);
+  _resetRenderGovernorForTest();
+  t.after(() => _resetRenderGovernorForTest());
+  const { renderer } = fakeRenderer();
+  const flights = [];
+  const engine = createAnnotationEngine({
+    viewer: bindFakeCesiumCamera({
+      camera: {
+        heading: 0,
+        flyToBoundingSphere: (sphere) => flights.push(sphere),
+      },
+    }),
+    renderer,
+  });
+  renderer.destroy = () => {};
+  t.after(() => engine.destroy());
+  assert.equal(engine.frameRing([]), false);
+  assert.equal(
+    engine.frameRing([
+      [179, -17],
+      [-179, -17],
+      [-179, -15],
+      [179, -17],
+    ]),
+    true,
+  );
+  const centre = Cesium.Cartographic.fromCartesian(flights.at(-1).center);
+  assert.ok(
+    Math.abs(Math.abs(Cesium.Math.toDegrees(centre.longitude)) - 180) < 0.01,
+  );
+  assert.ok(Math.abs(Cesium.Math.toDegrees(centre.latitude) + 16) < 0.01);
+  assert.deepEqual(engine.list(), []);
+});
+
 test('hand-drawn marks: a voice mark or a hidden mark is not taken as their duplicate', async (t) => {
   installAnimationFrameStubs(t);
   _resetRenderGovernorForTest();

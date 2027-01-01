@@ -670,6 +670,19 @@ export function createQueries({
       return result;
     },
 
+    // The watch engine supplies the active zones' geographic bounds. Avoid
+    // allocating analyst records for the rest of the global fire catalog.
+    getWatchRecords(accept) {
+      const result = [];
+      if (!layerState._enabled) return result;
+      for (const fire of layerState._firesByFrp) {
+        if (accept(fire.lon, fire.lat)) {
+          result.push(components.model.mapAnalystRecord(fire));
+        }
+      }
+      return result;
+    },
+
     /** Test seam: render one named LOD band against a near-global view. */
     _renderLodForTest(lodId) {
       components.rendering.renderBand(

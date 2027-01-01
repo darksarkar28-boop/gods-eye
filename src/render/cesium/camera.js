@@ -696,13 +696,33 @@ export function createCesiumCamera({
       latitude: NaN,
       height: NaN,
     };
+    // Columbus world coordinates are (height, projected east, projected north).
+    // Consumers such as horizon culling use the Earth-fixed camera pose.
+    const projected = scene.mode === Cesium.SceneMode.COLUMBUS_VIEW;
+    const ellipsoid = scene.mapProjection?.ellipsoid ?? Cesium.Ellipsoid.WGS84;
+    const position = projected
+      ? ellipsoid.cartographicToCartesian(carto)
+      : camera.positionWC;
+    const enu =
+      projected &&
+      Cesium.Transforms.eastNorthUpToFixedFrame(position, ellipsoid);
+    const axis = (world) =>
+      enu
+        ? v(
+            Cesium.Matrix4.multiplyByPointAsVector(
+              enu,
+              new Cesium.Cartesian3(world.y, world.z, world.x),
+              new Cesium.Cartesian3(),
+            ),
+          )
+        : v(world);
     return {
       lon: Cesium.Math.toDegrees(carto.longitude),
       lat: Cesium.Math.toDegrees(carto.latitude),
-      position: v(camera.positionWC),
-      direction: v(camera.directionWC),
-      up: v(camera.upWC),
-      right: v(camera.rightWC),
+      position: v(position),
+      direction: axis(camera.directionWC),
+      up: axis(camera.upWC),
+      right: axis(camera.rightWC),
       heading,
       pitch,
       roll,

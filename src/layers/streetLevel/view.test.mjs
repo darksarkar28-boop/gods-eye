@@ -244,3 +244,29 @@ test('looking at the horizon from eye height boxes the near ground, not the hori
   });
   assert.equal(visibleBbox(sky, { groundHeight: 10, maxRange: 2500 }), null);
 });
+
+test('coverage in a projected perspective view uses geographic screen picks and the local ground height', () => {
+  const view = {};
+  const pose = { lon: -121.5, lat: 38.58, height: 900, fovy: 1 };
+  bindRenderer(view, {
+    canvas: { clientWidth: 100, clientHeight: 100 },
+    camera: { pose: () => pose },
+    query: {
+      pickEllipsoid(x, y) {
+        return Cesium.Cartesian3.fromDegrees(
+          pose.lon + (x - 50) / 10000,
+          pose.lat - (y - 50) / 10000,
+        );
+      },
+      pickRay() {
+        throw Error('projected camera rays are in map coordinates');
+      },
+    },
+  });
+  const bbox = visibleBbox(view, { groundHeight: 100, maxRange: 2500 });
+  assert.ok(bbox);
+  assert.ok(bbox[0] < pose.lon && bbox[2] > pose.lon);
+  assert.ok(bbox[1] < pose.lat && bbox[3] > pose.lat);
+  assert.ok(bbox[0] > pose.lon - 0.005 && bbox[3] < pose.lat + 0.005);
+  assert.equal(visibleBbox(view, { groundHeight: 100, maxRange: 500 }), null);
+});

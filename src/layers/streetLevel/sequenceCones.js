@@ -113,12 +113,16 @@ function alongSequence(images, picked, read) {
 function groundNow(viewer, images) {
   try {
     const heights = heightsOf(viewer);
-    if (!images.length || !heights.supported().surface) return null;
+    if (!images.length) return null;
     const picked = spread(images.length, GROUND_SAMPLES.QUICK);
     return alongSequence(
       images,
       picked,
-      picked.map((i) => heights.now(images[i])),
+      picked.map(
+        (i) =>
+          heights.now(images[i]) ??
+          heights.now(images[i], { against: 'terrain' }),
+      ),
     );
   } catch {
     return null;
@@ -136,10 +140,18 @@ async function groundFinest(viewer, images) {
     const heights = heightsOf(viewer);
     if (!images.length || !heights.supported().surface) return null;
     const picked = spread(images.length, GROUND_SAMPLES.FINE);
-    const read = await heights.batch(
-      picked.map((i) => ({ lon: images[i].lon, lat: images[i].lat })),
-      { ellipsoidMisses: true },
-    );
+    const points = picked.map((i) => ({
+      lon: images[i].lon,
+      lat: images[i].lat,
+    }));
+    // Projected views cannot sample the drawn 3D surface. Resolve their
+    // terrain heights explicitly so the icons project like the coverage lines.
+    const surface = await heights
+      .batch(points, { ellipsoidMisses: true })
+      .catch(() => []);
+    const read = surface.some(Number.isFinite)
+      ? surface
+      : await heights.batch(points, { against: 'terrain' });
     return alongSequence(images, picked, read);
   } catch {
     return null;

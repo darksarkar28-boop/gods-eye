@@ -1,11 +1,12 @@
 import { wrapLon } from './tileMath.js';
 import {
+  fromDegrees,
   offsetEllipsoid,
   rayEllipsoid,
   toLonLatH,
   WGS84,
 } from '../../geo/ellipsoid.js';
-import { distance } from '../../geo/vector.js';
+import { distance, normalize, sub } from '../../geo/vector.js';
 import { canvasOf, findCamera, findQuery } from '../../render/rendererOf.js';
 
 /** Whether a height (m) is plausible ellipsoidal land: Dead Sea to Everest, with geoid slack. */
@@ -74,10 +75,15 @@ export function canvasSize(viewer) {
  * it, or null. `maxRange` (metres from the camera) drops hits near the
  * horizon.
  */
-function groundHit(query, x, y, ellipsoid, maxRange) {
+function groundHit(query, x, y, ellipsoid, maxRange, eye) {
   let ray = null;
   try {
-    ray = query.pickRay(x, y);
+    // For a perspective view the eye and the renderer’s picked ground point
+    // define the ray in Earth-fixed coordinates, even on a projected map.
+    const ground = eye && query.pickEllipsoid?.(x, y);
+    ray = ground
+      ? { origin: eye, direction: normalize(sub(ground, eye)) }
+      : query.pickRay(x, y);
   } catch {
     ray = null;
   }
@@ -86,6 +92,15 @@ function groundHit(query, x, y, ellipsoid, maxRange) {
   if (Number.isFinite(maxRange) && distance(hit, ray.origin) > maxRange)
     return null;
   return toLonLatH(hit, ellipsoid);
+}
+
+/** Earth-fixed eye for a perspective view; parallel rays keep their own origins. */
+function perspectiveEye(pose) {
+  return pose?.fovy > 0 &&
+    Number.isFinite(pose.lon) &&
+    Number.isFinite(pose.lat)
+    ? fromDegrees(pose.lon, pose.lat, pose.height)
+    : null;
 }
 
 /** Camera height (m) above the ground under it. */
@@ -108,7 +123,9 @@ export function visibleBbox(
   { groundHeight = null, maxRange = null } = {},
 ) {
   const query = viewer && findQuery(viewer);
-  if (!query || !poseOf(viewer)) return null;
+  const pose = poseOf(viewer);
+  if (!query || !pose) return null;
+  const eye = perspectiveEye(pose);
   const { width, height } = canvasSize(viewer);
   const hits = [];
   if (width > 0 && height > 0) {
@@ -121,6 +138,7 @@ export function visibleBbox(
           (height * j) / BBOX_GRID,
           ellipsoid,
           maxRange,
+          eye,
         );
         if (hit) hits.push(hit);
       }
@@ -172,7 +190,8 @@ export function viewFocus(
   viewer,
   { groundHeight = null, maxRange = null } = {},
 ) {
-  const nadir = cameraNadir(viewer);
+  const pose = poseOf(viewer);
+  const nadir = pose && { lon: pose.lon, lat: pose.lat };
   const { width, height } = canvasSize(viewer);
   const query = nadir && findQuery(viewer);
   if (!nadir || !query || !width || !height) return nadir;
@@ -182,6 +201,7 @@ export function viewFocus(
     height / 2,
     raisedEllipsoid(groundHeight),
     maxRange,
+    perspectiveEye(pose),
   );
   if (!ahead) return nadir;
   return {

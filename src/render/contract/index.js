@@ -72,6 +72,7 @@ export const QUALITY_KEYS = Object.freeze([
   'imageryDetail',
   'tilesCacheBytes',
   'shadows',
+  'mode25d',
   'atmosphere',
   'milkyWay',
   'particles',

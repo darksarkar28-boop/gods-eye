@@ -348,6 +348,28 @@ test('cones draw at once on the tiles loaded now, then move once onto the finest
   assert.ok(cones().every((cone) => cone.height === 'absolute'));
 });
 
+test('projected views place photo cones at terrain heights when surface sampling is unavailable', async () => {
+  const { source, sequences, cones } = setup({
+    sampleHeightNow: (_point, options) =>
+      options.against === 'terrain' ? 4 : null,
+    async sampleHeight(points, options) {
+      if (options.against !== 'terrain')
+        throw new Error('3D surface unavailable');
+      return points.map(() => ({ height: 0, source: 'ellipsoid' }));
+    },
+  });
+  sequences.select('A');
+  source.last('A').resolve(records('A', 2));
+  await settle();
+  assert.deepEqual(
+    cones().map(({ height, pos }) => [height, pos.height]),
+    [
+      ['absolute', 0],
+      ['absolute', 0],
+    ],
+  );
+});
+
 test('cones clamp when no ground height answers', async () => {
   const { source, sequences, cones } = setup({
     async sampleHeight(points) {

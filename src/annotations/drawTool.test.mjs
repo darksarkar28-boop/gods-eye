@@ -40,26 +40,8 @@ test('the application composition wires the draw tool and owns its teardown', ()
   assert.ok(deferAt > drawAt, 'the shell must defer the draw tool teardown');
 });
 
-test('the engine resolves manual geometry before any name resolution', () => {
-  const engine = read('src/annotations/annotationEngine.js');
-  const resolveAt = engine.indexOf(
-    'async function resolveSpec(spec, signal) {',
-  );
-  const manualAt = engine.indexOf(
-    'if (isManualSpec(spec, type)) return resolveManualSpec(spec, type, viewer);',
-    resolveAt,
-  );
-  const routeAt = engine.indexOf("if (type === 'route') {", resolveAt);
-  assert.ok(
-    manualAt > resolveAt && manualAt < routeAt,
-    'manual specs must short-circuit ahead of the route/arrow/area resolvers',
-  );
-  assert.match(
-    engine,
-    /if \(mode === 'manual'\) \{[\s\S]*?return baseLabel \? `\$\{baseLabel\} — \$\{dist\}` : dist;\s*\}/,
-    'a drawn line reports length, never a walk time',
-  );
-});
+// Resolver precedence and distance labels run against the engine in
+// annotationEngine.test.mjs, for both ordinary and live Draw sessions.
 
 test('the Draw control markup carries the ids the tool binds to', () => {
   // TOOLS ▸ Draw is a Vue view (DrawControls, with DrawMarkList for the

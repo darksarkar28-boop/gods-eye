@@ -447,17 +447,7 @@ export function createScreenAnnotationRenderer(
       return;
     }
     rec.anno = anno;
-    if (anno.outlineUnavailable && rec.parts.label) {
-      rec.parts.label.text = outlineUnavailableLabel(anno.label);
-      // Re-measure once the view shows the new text.
-      const label = rec.parts.label;
-      publish();
-      void nextTick(() => {
-        if (rec.parts.label !== label || !sizeCallout(label)) return;
-        projectAll();
-        publish();
-      });
-    }
+    if (anno.outlineUnavailable) rename(anno);
 
     if (empty) {
       rec.parts = {};
@@ -485,7 +475,7 @@ export function createScreenAnnotationRenderer(
   // sampled), or null when it is not in view. A point of an arrow (`connector`)
   // is sampled even outside the view, so the visible end runs to the real
   // height of the hidden one.
-  function project(lon, lat, connector = false) {
+  function project(lon, lat, connector = false, liveDrawing = false) {
     if (!pose) return null;
     // Anchor at the real surface height (cached + validated), so marks sit on
     // the ground/building instead of at sea level. A kept height stays put
@@ -503,9 +493,13 @@ export function createScreenAnnotationRenderer(
       sample = connector || !rangeOutsideView(low, high);
       if (!sample && cached) cached.gen = projGen;
     }
-    const height = sample
-      ? groundHeight(lon, lat, key, cached)
-      : (cached?.h ?? null);
+    // Room callouts follow loaded terrain without a synchronous GPU read
+    // for every joining peer, move, rename or change of colour.
+    const height = liveDrawing
+      ? heightsOf(viewer).now({ lon, lat }, { against: 'terrain' })
+      : sample
+        ? groundHeight(lon, lat, key, cached)
+        : (cached?.h ?? null);
     const world = fromDegrees(lon, lat, height ?? 0);
     // Reject points behind the camera (they produce wrapped/extreme coords).
     if (behindEye(world)) return null;
@@ -719,7 +713,12 @@ export function createScreenAnnotationRenderer(
           group.display = 'none';
         }
       } else {
-        const p = project(anno.anchor.lon, anno.anchor.lat);
+        const p = project(
+          anno.anchor.lon,
+          anno.anchor.lat,
+          false,
+          anno.liveDrawing,
+        );
         if (p) {
           group.display = '';
           const baseDotR = anno.type === 'label' ? LABEL_DOT_R : DOT_R;
@@ -954,6 +953,31 @@ export function createScreenAnnotationRenderer(
     }
   }
 
+  function rename(anno) {
+    const rec = records.get(anno.id);
+    const label = rec?.parts.label;
+    if (!label || rec.anno !== anno) return false;
+    const text = anno.outlineUnavailable
+      ? outlineUnavailableLabel(anno.label)
+      : anno.label;
+    label.text = text;
+    publish();
+    // Vue patches the text before it can be measured. Ignore a callback
+    // whose mark has since been renamed, removed or replaced.
+    void nextTick(() => {
+      if (
+        records.get(anno.id) !== rec ||
+        rec.parts.label !== label ||
+        label.text !== text ||
+        !sizeCallout(label)
+      )
+        return;
+      projectAll();
+      publish();
+    });
+    return true;
+  }
+
   /** The draw-on stroke finished: it reads solid from now on. */
   function drawn(key) {
     const rec = byKey.get(key);
@@ -1035,7 +1059,7 @@ export function createScreenAnnotationRenderer(
     },
   });
 
-  return { add, update, remove, sync, destroy };
+  return { add, update, rename, remove, sync, destroy };
 }
 
 // --- SVG helpers ------------------------------------------------------------

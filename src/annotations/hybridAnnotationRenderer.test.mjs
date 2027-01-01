@@ -769,3 +769,58 @@ test('a deadline passed during caption conversion leaves a drawn pending point',
   renderer.remove(anno);
   renderer.destroy();
 });
+
+test('renaming a shared line keeps the draped path and the current callout', async (t) => {
+  installBrowserGlobals(t);
+  const { viewer, draw } = fakeViewer(-99, 31);
+  const { store, renderer } = hybridWithBoard(viewer);
+  const anno = {
+    id: 'live-route',
+    type: 'route',
+    mode: 'manual',
+    manual: true,
+    liveDrawing: true,
+    color: 'primary',
+    label: 'Road',
+    alpha: 1,
+    anchor: { lon: -99, lat: 31, height: 0 },
+    path: [
+      { lon: -99, lat: 31 },
+      { lon: -98.99, lat: 31 },
+    ],
+  };
+  renderer.add(anno);
+  const before = worldItems(draw);
+  assert.ok(before.length > 0);
+  const [mark] = annotationGroups(store);
+  const callout = () =>
+    annotationGroups(store)[0].children.find((part) => part.key === 'callout');
+  assert.equal(callout().text, 'Road');
+  const previous = globalThis.document;
+  globalThis.document = {
+    getElementById: () => null,
+    querySelector: () => null,
+  };
+  t.after(() => {
+    if (previous === undefined) delete globalThis.document;
+    else globalThis.document = previous;
+  });
+  const el = { getBBox: () => ({ width: 96, height: 12 }) };
+  store.controls.attach(store.board.owner, mark.key, 'text', el);
+  el.getBBox = () => ({ width: 141, height: 12 });
+  for (const label of ['New name', 'Longer route name']) {
+    anno.label = label;
+    assert.equal(renderer.renameRoute(anno), true);
+    assert.equal(callout().text, label);
+    assert.equal(annotationGroups(store).length, 1);
+    assert.equal(annotationGroups(store)[0].key, mark.key);
+  }
+  await Promise.resolve();
+  assert.equal(callout().card.width, '158');
+  assert.equal(worldItems(draw).length, before.length);
+  before.forEach((item, i) => assert.equal(worldItems(draw)[i], item));
+  renderer.remove(anno);
+  assert.equal(renderer.renameRoute(anno), false);
+  assert.equal(worldItems(draw).length, 0);
+  renderer.destroy();
+});

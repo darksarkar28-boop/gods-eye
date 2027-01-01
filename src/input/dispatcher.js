@@ -219,7 +219,7 @@ function pastTrails(hits) {
  *   handling its topmost target: the geometry beneath it is not picked, and
  *   the click subscribers hear the click as one on that target (`overlay`
  *   true, `topHit` a hit with no set and no id, nothing drilled).
- * @property {(type: 'down'|'move'|'up'|'click'|'dblclick', fn: Function, options?: {lease?: object|(() => object|null), modified?: boolean}) => () => void} onPointer
+ * @property {(type: 'down'|'move'|'up'|'click'|'dblclick', fn: Function, options?: {lease?: object|(() => object|null), modified?: boolean, beforeHover?: boolean}) => () => void} onPointer
  *   Raw pointer subscription: `click` gets the {@link ClickEvent}, the others
  *   `{position}` (`move`: `{startPosition, endPosition, pickPosition}`, its
  *   `pickPosition` its `endPosition` corrected for sensor styles as a
@@ -227,6 +227,8 @@ function pastTrails(hits) {
  *   without one, only while the pointer is free (`move` and `up` always run).
  *   Only unmodified presses and moves arrive; with `modified`, a `move`
  *   subscriber also hears moves made with Shift, Ctrl or Alt held.
+ *   A lightweight move observer can ask to run `beforeHover` so that other
+ *   subscribers' synchronous GPU picks do not delay its sample.
  * @property {(reason: string) => () => void} suspendCamera Hold camera input
  *   off; returns this hold's release.
  * @property {() => () => void} suppressStockClicks Take the renderer's stock
@@ -475,7 +477,8 @@ function createDispatcher(viewer, { query: givenQuery, ...portOptions } = {}) {
 
   const subscribe = (list, entry) => {
     if (destroyed) return () => {};
-    list.push(entry);
+    if (entry.beforeHover) list.unshift(entry);
+    else list.push(entry);
     return () => {
       const at = list.indexOf(entry);
       if (at >= 0) list.splice(at, 1);
@@ -493,13 +496,18 @@ function createDispatcher(viewer, { query: givenQuery, ...portOptions } = {}) {
       return () => overlayClicks.delete(fn);
     },
 
-    onPointer(type, fn, { lease = null, modified = false } = {}) {
+    onPointer(
+      type,
+      fn,
+      { lease = null, modified = false, beforeHover = false } = {},
+    ) {
       const list = pointerSubscribers[type];
       if (!list) throw new TypeError(`Unknown pointer event: ${type}`);
       return subscribe(list, {
         fn,
         lease,
         modified: type === 'move' && modified,
+        beforeHover: type === 'move' && beforeHover,
       });
     },
 

@@ -159,6 +159,40 @@ try {
     await until('#prod-title');
     if (document.querySelector(article))
       throw new Error('Deleted record still visible');
+    await choose(41);
+    await until('#gnss-map');
+    await input('#prod-title', 'Coastal receiver');
+    await click('#prod-save');
+    await until(article, (el) => el.textContent.includes('Coastal receiver'));
+    const area = await until('#gnss-area');
+    area.selectedIndex = 1;
+    area.dispatchEvent(new Event('change', { bubbles: true }));
+    await input('#gnss-index', '8928308280fffff');
+    const observation = new Promise((resolve, reject) => {
+      const listener = () => {
+        if (document.querySelector('#gnss-map [role=status]')) resolve();
+        else reject(new Error('Single feeder consensus'));
+      };
+      const observer = new MutationObserver(() => {
+        if (!document.querySelector('#prod-load')?.disabled) {
+          observer.disconnect();
+          listener();
+        }
+      });
+      observer.observe(document.querySelector('#prod-load'), {
+        attributes: true,
+        attributeFilter: ['disabled'],
+      });
+    });
+    await click('#gnss-submit');
+    await observation;
+    if (
+      document.querySelector('[data-testid="prod-control-plane"] [role=alert]')
+    )
+      throw new Error('Observation failed');
+    await click(article + ' .remove');
+    await click(article + ' .confirm-remove');
+    await ready();
     await click('#prod-close');
     await click('#prod-toggle');
     if ((await until('#prod-key')).value !== '')

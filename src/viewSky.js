@@ -7,9 +7,10 @@
  * switch it (infrared).
  */
 import { groundAtViewCentre } from './render/viewCentre.js';
+import { icrfToFixedAxes } from './sky/icrf.js';
 import { localSunAngles, sunStudyTime } from './sky/sunStudy.js';
 import { setSkyPreviewTime, viewerSkyTime } from './time/viewerClock.js';
-import { findCamera, findGlobe } from './render/rendererOf.js';
+import { findCamera, findFrame, findGlobe } from './render/rendererOf.js';
 
 const STORAGE_KEY = 'godsEyeView.viewSky';
 /** The switches the panel lists, in its order. */
@@ -61,6 +62,24 @@ export function createViewSky(
   let preview = null;
   let releaseShadows = null;
   let offMove = null;
+  let offPrecision = null;
+
+  // A stationary camera never fires moveEnd when Cesium finishes loading
+  // its rotation tables. Refresh the fallback angles on the first frame
+  // drawn with precise axes for the currently selected instant.
+  function previewAt(ms) {
+    offPrecision?.();
+    offPrecision = null;
+    preview = ms;
+    setSkyPreviewTime(viewer, ms);
+    if (icrfToFixedAxes(ms)) return;
+    offPrecision = findFrame(viewer)?.on('postRender', () => {
+      if (preview !== ms || !icrfToFixedAxes(ms)) return;
+      offPrecision?.();
+      offPrecision = null;
+      publish();
+    });
+  }
 
   function studyView() {
     if (preview === null) return null;
@@ -77,6 +96,8 @@ export function createViewSky(
 
   function stopStudy() {
     if (preview === null) return;
+    offPrecision?.();
+    offPrecision = null;
     offMove?.();
     offMove = null;
     preview = null;
@@ -121,9 +142,9 @@ export function createViewSky(
     toggleSunStudy() {
       if (!sky.beginSunStudy) return;
       if (preview === null) {
-        preview = Math.floor(viewerSkyTime(viewer) / 60000) * 60000;
+        const ms = Math.floor(viewerSkyTime(viewer) / 60000) * 60000;
         releaseShadows = sky.beginSunStudy();
-        setSkyPreviewTime(viewer, preview);
+        previewAt(ms);
         offMove = findCamera(viewer)?.on('moveEnd', publish);
       } else stopStudy();
       publish();
@@ -131,8 +152,7 @@ export function createViewSky(
     setSunStudyTime(date, minute) {
       const ms = sunStudyTime(date, minute);
       if (preview === null || ms === null || ms === preview) return;
-      preview = ms;
-      setSkyPreviewTime(viewer, ms);
+      previewAt(ms);
       publish();
     },
     setSkySwitch(key, on) {

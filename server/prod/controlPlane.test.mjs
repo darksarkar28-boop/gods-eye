@@ -438,7 +438,7 @@ test('migration 017 is atomic and preserves existing keys on upgrade and reopen'
   try {
     assert.equal(
       again.db.prepare('SELECT count(*) n FROM schema_migrations').get().n,
-      17,
+      18,
     );
     assert.equal(again.db.prepare('SELECT id FROM api_keys').get().id, id);
   } finally {

@@ -1,13 +1,23 @@
 ## What this changes
 
-<!-- One or two sentences: what changed and why. Link the issue if there is one. -->
+<!-- One or two sentences: what changed and why. For master trackers use: Part of #<tracker> (<FEATURE_IDs>) — never Closes/Fixes #<tracker>. -->
 
 ## How I verified it
 
+- [ ] `npm run format:check`
+- [ ] `npm run check:boundaries`
 - [ ] `npm run build`
-- [ ] `npm test`
-- [ ] `npm run test:track` (dev server running)
+- [ ] `node scripts/ci/run-tests-json.mjs --out /tmp/test-report.json <suite-paths>`
+- [ ] `node scripts/ci/verify-pr-evidence.mjs --test-report /tmp/test-report.json --diff origin/main..HEAD`
+- [ ] `npm run test:track` (dev server running, when applicable)
 - [ ] Feature gate for the area I touched: <!-- e.g. `node scripts/qa-radio.mjs`, or "none applies" -->
+
+## Exact 100% Production Verification Evidence
+
+- **Layer 1 (Persistence & Migrations):** Real SQLite (`node:sqlite`) SQL migration + live DB repository classes (zero in-memory Map/array adapters in production routes).
+- **Layer 2 (Domain & Crypto):** Real `node:crypto` (HMAC-SHA256 / AES-256-GCM / SHA-256 / `timingSafeEqual`), per-tenant isolation, rate limiting, optimistic locking, and `[SES-2]` deterministic fallback.
+- **Layer 3 (Auth & Routes):** Centralized fail-closed `core/auth/authGuard.js` (zero spoofable `x-tenant-id`/`x-actor-*` headers) + dedicated schema-validated REST & roadmap slug alias routes.
+- **Layer 4 (UI & Regression Tests):** Mounted interactive Vue 3 UI controls + positive/negative tests with zero skipped tests (`node scripts/ci/run-tests-json.mjs`).
 
 <!-- Screenshots are welcome for anything visual. -->
 

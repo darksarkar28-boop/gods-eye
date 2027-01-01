@@ -226,7 +226,12 @@ function browserTarget(declaration) {
   return null;
 }
 
+// Each entry and factory still gets an independent graph walk. Parse each
+// read-only source file once in this test process, retaining only its import
+// list. Eager walks must still exclude lazy edges even after a full walk.
+const importsByFile = new Map();
 function specifiersOf(file) {
+  if (importsByFile.has(file)) return importsByFile.get(file);
   let code = readFileSync(path.join(root, file), 'utf8');
   if (file.endsWith('.vue')) {
     const { descriptor } = parseSfc(code, { filename: file });
@@ -261,6 +266,7 @@ function specifiersOf(file) {
       if (key !== 'loc' && key !== 'start' && key !== 'end') walk(node[key]);
   };
   walk(parsers.babel.parse(code));
+  importsByFile.set(file, found);
   return found;
 }
 

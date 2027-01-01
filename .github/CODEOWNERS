@@ -1,1 +1,10 @@
 * @darksarkar28-boop
+/.github/ @darksarkar28-boop
+/ci/ @darksarkar28-boop
+/core/auth/ @darksarkar28-boop
+/core/db/ @darksarkar28-boop
+/docs/engineering/ @darksarkar28-boop
+/scripts/ci/ @darksarkar28-boop
+/server/auth/ @darksarkar28-boop
+/server/ci/ @darksarkar28-boop
+/server/prod/ @darksarkar28-boop

@@ -294,3 +294,11 @@ and [Sameh Khamis](https://github.com/samehkhamis) at
 - Be decent to each other. Assume good faith, keep it constructive.
 
 By contributing, you agree your contributions are licensed under the project's [MIT License](LICENSE).
+
+## Production Engineering Standards & Verification Gate
+
+All production control-plane and roadmap batch contributions follow the standards in `AGENTS.md`, `docs/engineering/verification.md`, `docs/engineering/incidents.md`, and `docs/engineering/controls.md`:
+
+- **4-Layer 100% Completion:** Every feature ships with real SQLite (`node:sqlite`) migrations and repositories (no volatile in-memory Map/array adapters in runtime routes), real `node:crypto` primitives (no FNV-1a/MD5 or hardcoded secrets), centralized fail-closed `core/auth/authGuard.js` enforcement (no spoofable `x-tenant-id`/`x-actor-*` headers), dedicated schema-validated REST + roadmap slug alias routes, mounted interactive Vue 3 UI controls, and zero-skip positive/negative regression tests.
+- **Fail-Closed CI Evidence Gate:** Run `node scripts/ci/run-tests-json.mjs --out /tmp/test-report.json <suites>` followed by `node scripts/ci/verify-pr-evidence.mjs --test-report /tmp/test-report.json --diff origin/main..HEAD`.
+- **Master Tracker Linking:** Never write `Closes #<tracker>` or `Fixes #<tracker>` on master roadmap/tracker issues (`#1`, `#19`, `#20`); always use `Part of #<tracker> (<FEATURE_IDs>)`.

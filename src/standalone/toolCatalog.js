@@ -4,6 +4,7 @@
  * see every tool, since a workflow may be built on one voice leaves out.
  */
 
+import { createPhotonGeocoder } from '../keylessGeocoder.js';
 import { PHOTON_SETTING } from '../search/photonSetting.js';
 
 const fetchImpl = (...args) => globalThis.fetch(...args);
@@ -20,12 +21,10 @@ function loadComposed({ viewBounds } = {}) {
   composed ??= Promise.all([
     import('../tools/index.js'),
     import('../tools/services.js'),
-    import('../keylessGeocoder.js'),
   ]).then(
     ([
       { composeCatalog, coreTools, catalogForSurface },
       { createToolServices },
-      { createPhotonGeocoder },
     ]) => ({
       catalogForSurface,
       catalog: composeCatalog({

@@ -4,6 +4,8 @@ import { applyStartView, START_VIEW } from '../camera.js';
 import { initCockpitCloudEffects } from '../cockpitCloudEffects.js';
 import { createViewSky } from '../viewSky.js';
 import { createViewFrameRate } from '../viewFrameRate.js';
+import { createFloodStudy } from '../viewFlood.js';
+import { applicationHooksOf } from '../render/applicationHooks.js';
 import { createViewQuality } from '../viewQuality.js';
 import { findGlobe } from '../render/rendererOf.js';
 import { useDisplayStore } from '../ui/stores/display.js';
@@ -107,6 +109,11 @@ export function createApplicationControls({
   defer(() => viewFrameRate.destroy());
   const viewQuality = createViewQuality({ store, quality: renderer?.quality });
   defer(() => viewQuality.destroy());
+  const flood = createFloodStudy({
+    store,
+    open: applicationHooksOf(renderer).openFloodSurface,
+  });
+  defer(() => flood.destroy());
 
   loaderStatus.textContent = styleManager.hasShareState
     ? t('Restoring shared view...')

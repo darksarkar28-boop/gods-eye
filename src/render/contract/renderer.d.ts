@@ -39,6 +39,14 @@ export interface RendererPlugin {
  * contract member: what the renderer should do is in the ports.
  */
 export interface ApplicationHooks {
+  /** One local flood study. Heights are metres in its tangent frame, in row-major order. */
+  openFloodSurface?(invalidate: () => void): {
+    location: { lon: number; lat: number };
+    focus(): void;
+    sample(signal: AbortSignal): Promise<Array<number | null>>;
+    setLevel(height: number): void;
+    destroy(): void;
+  } | null;
   /**
    * The renderer's own map engine, which the map stacks switch through in
    * place of the globe port (`src/maps/engine.js`).

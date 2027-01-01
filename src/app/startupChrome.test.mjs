@@ -6,6 +6,7 @@ test.afterEach(() => mock.restoreAll());
 
 function fixture({
   playOpening,
+  fastStart,
   hasShareState = false,
   shareLink,
   navigationGeneration,
@@ -47,6 +48,7 @@ function fixture({
       removeEventListener: (type) => listeners.delete(type),
     },
     playOpening,
+    fastStart,
     styleManager,
     dataManager: {},
     signal: controller.signal,
@@ -86,6 +88,23 @@ test('welcome waits for restoration, minimum delay, and the cover transition', a
   assert.deepEqual(f.events, ['hidden', 'welcome']);
   await f.stop();
   assert.deepEqual(f.events.slice(-2), ['welcome:destroy', 'settings:destroy']);
+  assert.equal(f.timers.size, 0);
+});
+
+test('fast start skips the opening and delay, but still waits for restoration and the cover', async () => {
+  const opening = openingStub([]);
+  const f = fixture({ fastStart: true, playOpening: opening.play });
+  await flush();
+  assert.deepEqual(f.events, []);
+  assert.equal(f.timers.size, 0);
+  f.restored();
+  await flush();
+  assert.equal(opening.calls.length, 0);
+  assert.deepEqual(f.events, ['fast-start', 'hidden']);
+  f.listeners.get('transitionend')();
+  f.fire(900);
+  assert.deepEqual(f.events, ['fast-start', 'hidden', 'welcome']);
+  await f.stop();
   assert.equal(f.timers.size, 0);
 });
 

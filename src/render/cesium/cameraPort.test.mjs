@@ -665,3 +665,23 @@ test('followFrame is there only with its capability', () => {
   assert.equal(typeof make(new Set(['followFrame'])).followFrame, 'function');
   assert.equal(typeof make(undefined).followFrame, 'function');
 });
+
+test('the Columbus camera pose uses an Earth-fixed eye and axes for horizon culling', (t) => {
+  const { scene, camera } = headlessCamera();
+  scene.postUpdate = new Cesium.Event();
+  scene.mode = scene.frameState.mode = Cesium.SceneMode.COLUMBUS_VIEW;
+  camera.update(scene.mode);
+  const eye = Cesium.Cartesian3.fromDegrees(-121.5, 38.58, 900);
+  camera.setView({
+    destination: eye,
+    orientation: { heading: 0, pitch: -Math.PI / 2, roll: 0 },
+  });
+  const part = createCesiumCamera({ scene, camera, report: () => {} });
+  t.after(() => part.dispose());
+  const pose = part.port.pose();
+  assert.ok(Cesium.Cartesian3.distance(pose.position, eye) < 1e-5);
+  const normal = scene.ellipsoid.geodeticSurfaceNormal(eye);
+  assert.ok(Cesium.Cartesian3.dot(pose.direction, normal) < -0.99999);
+  assert.ok(Math.abs(Cesium.Cartesian3.dot(pose.up, normal)) < 1e-5);
+  assert.ok(Math.abs(Cesium.Cartesian3.dot(pose.right, normal)) < 1e-5);
+});

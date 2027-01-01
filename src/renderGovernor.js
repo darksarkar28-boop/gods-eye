@@ -54,8 +54,16 @@ import { PACE_MAX_HZ } from './renderPace.js';
 /** The most frames a second drawn until the user sets their own (the Display
  *  panel's Frame rate, ./viewFrameRate.js). */
 export const DEFAULT_FRAME_RATE = 60;
+/** Background hold ceiling in low-end GPU mode while user is not steering. */
+export const LOW_END_BACKGROUND_FPS = 30;
 /** The most frames a second drawn, whatever moves; 0: the display's rate. */
 let _frameRateCap = DEFAULT_FRAME_RATE;
+/** Whether low-end GPU pacing is active for non-steering background holds. */
+let _lowEndMode = false;
+/** O(1) exponential moving average of recent frame times (ms) & drop counter. */
+let _avgFrameMs = 0;
+let _frameSamples = 0;
+let _droppedFrames = 0;
 /**
  * Frames a second for a camera that only rides along with what it follows:
  * the most a moving layer draws (renderPace.js), leaving room in the frame
@@ -118,7 +126,48 @@ function capped(rate) {
 /** The loop's rate: the holders' while held, the display's while not, both
  *  under the user's cap. */
 function applyRate(held = (_frame?.diagnostics().holds.length ?? 0) > 0) {
-  _frame?.setTargetFps(capped(held ? heldRate() : 0));
+  let target = held ? heldRate() : 0;
+  if (_lowEndMode && held && !steering()) {
+    target =
+      target > 0
+        ? Math.min(target, LOW_END_BACKGROUND_FPS)
+        : LOW_END_BACKGROUND_FPS;
+  }
+  _frame?.setTargetFps(capped(target));
+}
+
+/** Enable or disable low-end GPU background pacing (keeps 60 FPS during active steering). */
+export function setLowEndMode(enabled) {
+  const next = Boolean(enabled);
+  if (next === _lowEndMode) return;
+  _lowEndMode = next;
+  applyRate();
+}
+
+/** Whether low-end GPU pacing is active. */
+export function isLowEndMode() {
+  return _lowEndMode;
+}
+
+/** Record one drawn frame duration (ms) in O(1) with zero allocations. */
+export function recordFrameTiming(frameMs) {
+  const ms = Number(frameMs);
+  if (!Number.isFinite(ms) || ms <= 0) return;
+  _frameSamples += 1;
+  _avgFrameMs = _frameSamples === 1 ? ms : _avgFrameMs * 0.85 + ms * 0.15;
+  if (ms > 20) _droppedFrames += 1;
+}
+
+/** Current O(1) frame pacing telemetry snapshot. */
+export function getPerformanceStats() {
+  return {
+    lowEndMode: _lowEndMode,
+    samples: _frameSamples,
+    avgFrameMs: Number(_avgFrameMs.toFixed(2)),
+    estimatedFps:
+      _avgFrameMs > 0 ? Math.min(240, Math.round(1000 / _avgFrameMs)) : 0,
+    droppedFrames: _droppedFrames,
+  };
 }
 
 /**
@@ -429,6 +478,10 @@ export function uninstallRenderGovernor(frame) {
 /** Test seam: reset module state between unit tests. */
 export function _resetRenderGovernorForTest() {
   _frameRateCap = DEFAULT_FRAME_RATE;
+  _lowEndMode = false;
+  _avgFrameMs = 0;
+  _frameSamples = 0;
+  _droppedFrames = 0;
   _removeCameraListeners?.();
   _removeCameraListeners = null;
   _removeSteeringListeners?.();

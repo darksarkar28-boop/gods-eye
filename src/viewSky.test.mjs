@@ -3,6 +3,8 @@ import { test } from 'node:test';
 
 import { bindRenderer } from './render/rendererOf.js';
 import { createStubRenderer } from './render/stub/index.js';
+import { worldClock } from './time/worldClock.js';
+import { viewerSkyTime } from './time/viewerClock.js';
 import { createViewSky } from './viewSky.js';
 
 function setup(saved = new Map()) {
@@ -24,6 +26,7 @@ function setup(saved = new Map()) {
   const sky = createViewSky(host, { store, storage });
   return {
     renderer,
+    host,
     published,
     owners,
     act,
@@ -89,4 +92,46 @@ test('destroy hides the group and stops answering its controls', () => {
   s.done();
   assert.equal(s.published.at(-1), null);
   assert.equal(s.owners.length, 0);
+});
+
+test('preview scrubs only this sky and restores the current replay on close or teardown', (t) => {
+  const s = setup();
+  const initialLighting = s.renderer.globe.sky.get().lighting;
+  const replay = Date.parse('2026-06-17T12:15:32Z');
+  t.after(() => worldClock.goLive());
+  worldClock.seek(replay);
+  s.act('toggleSunStudy');
+  assert.equal(s.published.at(-1).study.time, '12:15');
+  s.act('setSunStudyTime', '2024-02-29', 1439);
+  const at = Date.parse('2024-02-29T23:59Z');
+  assert.equal(viewerSkyTime(s.host), at);
+  assert.equal(viewerSkyTime({}), replay);
+  s.act('setSunStudyTime', '2024-02-30', 0);
+  assert.equal(viewerSkyTime(s.host), at);
+  worldClock.seek(replay + 60000);
+  assert.equal(viewerSkyTime(s.host), at);
+  s.act('toggleSunStudy');
+  assert.equal(s.published.at(-1).study, null);
+  assert.equal(viewerSkyTime(s.host), replay + 60000);
+  s.act('toggleSunStudy');
+  s.done();
+  assert.equal(s.renderer.globe.sky.get().lighting, initialLighting);
+  assert.equal(viewerSkyTime(s.host), replay + 60000);
+  assert.equal(s.saved.size, 0);
+});
+
+test('teardown after scrubbing restores replay once without publishing twice', (t) => {
+  const s = setup();
+  t.after(() => worldClock.goLive());
+  const replay = Date.parse('2026-12-21T01:02:03Z');
+  worldClock.seek(replay);
+  s.act('toggleSunStudy');
+  s.act('setSunStudyTime', '2026-06-21', 1439);
+  s.sky.destroy();
+  assert.equal(viewerSkyTime(s.host), replay);
+  const count = s.published.length;
+  s.sky.destroy();
+  assert.equal(s.published.length, count);
+  assert.equal(s.owners.length, 0);
+  s.done();
 });

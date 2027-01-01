@@ -2423,6 +2423,18 @@ cohort that was shown and retain its displayed scope and loaded-data note unless
 the follow-up supplies a new scope. Partial/unanswered coverage remains attached
 when a remembered result is narrowed.
 
+## Local flood study
+
+Deploy the viewer bundle with the Cesium terrain provider or a photomesh.
+In the Visual panel, centre the 3D globe on the study site and enable
+the water-level study. The 1 km² footprint samples 441 cells. Moving the
+slider from +0.5 m to +50 m reuses the same observations. Unknown cells
+reduce coverage and do not count toward submerged area. A missing central
+elevation prevents an estimate. This is a low-ground estimate and does
+not simulate drainage or connectivity. Returning to 2.5D releases the
+water surface. For rollback, close the study and restore the older bundle.
+There is no persisted study state to migrate.
+
 ## Terrain tile retries
 
 Keyless terrain tiles retry when Re:Earth throttles them. The browser fetches

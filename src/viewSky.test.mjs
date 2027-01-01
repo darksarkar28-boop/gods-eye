@@ -3,6 +3,7 @@ import { test } from 'node:test';
 
 import { bindRenderer } from './render/rendererOf.js';
 import { createStubRenderer } from './render/stub/index.js';
+import { provideIcrfToFixed } from './sky/icrf.js';
 import { worldClock } from './time/worldClock.js';
 import { viewerSkyTime } from './time/viewerClock.js';
 import { createViewSky } from './viewSky.js';
@@ -134,4 +135,42 @@ test('teardown after scrubbing restores replay once without publishing twice', (
   assert.equal(s.published.length, count);
   assert.equal(s.owners.length, 0);
   s.done();
+});
+
+test('a stationary sun study updates once when precise rotation arrives and detaches on close', (t) => {
+  const s = setup();
+  t.after(() => {
+    provideIcrfToFixed(null);
+    s.done();
+  });
+  const when = Date.parse('2026-03-20T06:12:00Z');
+  let ready = false;
+  provideIcrfToFixed((ms) =>
+    ready && ms === when
+      ? {
+          x: { x: 1, y: 0, z: 0 },
+          y: { x: 0, y: 1, z: 0 },
+          z: { x: 0, y: 0, z: 1 },
+        }
+      : null,
+  );
+  s.act('toggleSunStudy');
+  s.act('setSunStudyTime', '2026-03-20', 372);
+  s.renderer.frame.renderNow();
+  const fallback = s.published.at(-1).study.angles;
+  assert.ok(fallback);
+  const count = s.published.length;
+  ready = true;
+  s.renderer.frame.renderNow();
+  assert.notDeepEqual(s.published.at(-1).study.angles, fallback);
+  s.renderer.frame.renderNow();
+  assert.equal(s.published.length, count + 1);
+  ready = false;
+  s.act('setSunStudyTime', '2026-03-20', 373);
+  s.act('setSunStudyTime', '2026-03-20', 372);
+  s.act('toggleSunStudy');
+  const closed = s.published.length;
+  ready = true;
+  s.renderer.frame.renderNow();
+  assert.equal(s.published.length, closed);
 });

@@ -3007,6 +3007,7 @@
       "src/render/cesium/drawStreamlines.js",
       "src/render/cesium/effects.js",
       "src/render/cesium/eyeGroundHeight.js",
+      "src/render/cesium/floodSurface.js",
       "src/render/cesium/follow.js",
       "src/render/cesium/frame.js",
       "src/render/cesium/freeLookLimit.js",
@@ -3059,7 +3060,8 @@
       "src/sky/icrf.js",
       "src/sky/stars.js",
       "src/sources/retryAfter.js",
-      "src/time/frameWait.js"
+      "src/time/frameWait.js",
+      "src/viewFlood.js"
     ],
     "external": ["@mapbox/vector-tile", "cesium", "kdbush", "pbf"]
   },
@@ -6023,6 +6025,7 @@
       "src/render/cesium/drawStreamlines.js",
       "src/render/cesium/effects.js",
       "src/render/cesium/eyeGroundHeight.js",
+      "src/render/cesium/floodSurface.js",
       "src/render/cesium/follow.js",
       "src/render/cesium/frame.js",
       "src/render/cesium/freeLookLimit.js",
@@ -6482,6 +6485,7 @@
       "src/ui/wildlifeSightingCard.js",
       "src/ui/wildlifeSightingPlacement.js",
       "src/view/index.js",
+      "src/viewFlood.js",
       "src/viewFrameRate.js",
       "src/render/hardwareTier.js",
       "src/viewQuality.js",

@@ -1,3 +1,5 @@
+import { createF42Service } from '../../geo/gnss-heatmap/gps_gnss_spoofing_jamming_heatmap_service.js';
+import { createF42RouteHandler } from './routes/f42GnssHeatmapRoute.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import { requireSigningSecret } from '../../core/auth/authGuard.js';
@@ -47,7 +49,12 @@ export function prodBatch1Plugin(options = {}) {
           shared = openProdDatabase(
             storagePath(options.dbPath, server.config?.root),
           );
-          router = createControlPlane({ db: shared.db, signingSecret });
+          const service = createF42Service({ db: shared.db });
+          router = createControlPlane({
+            db: shared.db,
+            signingSecret,
+            domain: (helpers) => createF42RouteHandler({ ...helpers, service }),
+          });
         }
         if (!(await router.handleRequest(req, res))) next();
       } catch {

@@ -1,6 +1,7 @@
 <script setup>
 import {computed, onBeforeUnmount, ref} from 'vue';
 import {t} from '../../i18n/index.js';
+import GnssHeatmapView from './GnssHeatmapView.vue';
 import UiSelect from '../kit/UiSelect.js';
 import UiButton from '../kit/UiButton.vue';
 
@@ -11,6 +12,15 @@ const write=ref(false), remove=ref(false);
 const titleLength=computed(()=>Array.from(title.value.trim()).length);
 const validTitle=computed(()=>titleLength.value>=3 && titleLength.value<=160);
 const choices=computed(()=>features.value.map(f=>({value:f.slug,label:f.featureId+' · '+f.label})));
+const gnss=computed(()=>slug.value==='gps-gnss-spoofing-jamming-heatmap');
+const resource=computed(()=>'/'+slug.value+(gnss.value?'':'/control'));
+const polygons=ref([]);
+function report(sample){
+ return run(async send=>{
+  await send(resource.value+'/samples','POST',sample);
+  await list(send,page.value.offset);
+ });
+}
 let active=null;
 let pending=null;
 
@@ -20,7 +30,7 @@ function clearForm(){
 
 function reset(){
  active?.abort(); active=null; busy.value=false;
- page.value=null; features.value=[]; slug.value=''; failure.value=''; pending=null;
+ polygons.value=[]; page.value=null; features.value=[]; slug.value=''; failure.value=''; pending=null;
  write.value=false; remove.value=false; clearForm();
 }
 function close(){
@@ -57,8 +67,9 @@ async function run(task){
  }finally{if(active===signal){active=null;busy.value=false;}}
 }
 async function list(send,offset=0){
- const next=await send('/'+slug.value+'/control?limit=10&offset='+offset);
+ const next=await send(resource.value+'?limit=10&offset='+offset);
  if(!next.items.length && offset>0)return list(send,0);
+ polygons.value=gnss.value?(await send(resource.value+'/heatmap')).features:[];
  page.value=next;
 }
 function refresh(offset=0){
@@ -78,7 +89,7 @@ function select(value){
 function mutate(method,record,data){
  return run(async send=>{
    const offset=page.value.offset;
-   await send('/'+slug.value+'/control'+(record?'/'+record.id:''),method,data);
+   await send(resource.value+(record?'/'+record.id:''),method,data);
    clearForm();page.value=null;
    await list(send,method==='POST'?0:offset);
  });
@@ -103,7 +114,8 @@ function save(){
    <p v-if="busy" role="status">{{ t('Loading') }}</p>
    <p v-if="failure" role="alert">{{ failure }}</p>
    <template v-if="page">
-    <p role="status">{{ t('{total} records · {writes} changes',{total:page.total,writes:page.writes}) }}</p>
+    <GnssHeatmapView v-if="gnss" :features="polygons" :items="page.items" :busy="busy" :write="write" @report="report" @refresh="refresh(page.offset)" />
+    <p v-else role="status">{{ t('{total} records · {writes} changes',{total:page.total,writes:page.writes}) }}</p>
     <form v-if="write" @submit.prevent="save">
      <input id="prod-title" :aria-label="t('Notes')" :placeholder="t('Notes')" v-model.trim="title" required maxlength="320" :aria-invalid="title.length>0&&!validTitle" :disabled="busy"/>
      <UiButton id="prod-save" type="submit" variant="primary" :disabled="busy||!validTitle">{{ editing?t('Save'):t('ADD') }}</UiButton>

@@ -178,13 +178,24 @@ function mutate(db, keys, actor, requestId, method, id, body) {
   }
 }
 
-export function createControlPlane({ db, signingSecret }) {
+export function createControlPlane({ db, signingSecret, domain }) {
+  const handleDomain = domain?.({ permit, page, validate });
   return createIsolatedFeatureRouter({
     db,
     signingSecret,
     basePath,
     requiredRoles: readRoles,
     async routeHandler(req, res, { parsedUrl, pathname, principal, method }) {
+      if (
+        handleDomain &&
+        (await handleDomain(req, res, {
+          parsedUrl,
+          pathname,
+          principal,
+          method,
+        }))
+      )
+        return true;
       const parts = pathname.slice(basePath.length + 1).split('/');
       if (parts.length === 1 && parts[0] === 'control') {
         permit(principal, 'read');

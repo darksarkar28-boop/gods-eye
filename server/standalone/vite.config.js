@@ -5,6 +5,7 @@ import { resolveAllowedHosts } from '../../build/allowedHosts.js';
 import { createBrowserViteConfig } from '../../build/vite.js';
 import { localProviderPlugins } from '../providers/local.js';
 import { localMcpPlugin } from '../mcp/plugin.js';
+import { liveRoomsPlugin } from './liveRooms.js';
 import { apiNotFoundPlugin } from './api-not-found.js';
 import { prodBatch1Plugin } from '../prod/batch1Plugin.js';
 import { conformanceReferencesPlugin } from './conformance-references.js';
@@ -49,6 +50,7 @@ export function standaloneConfig(
         nominatimStorageDir,
       }),
       localMcpPlugin(),
+      liveRoomsPlugin(),
       googleTokenUnavailablePlugin(),
       conformanceReferencesPlugin(),
       prodBatch1Plugin(),

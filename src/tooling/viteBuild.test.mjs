@@ -163,7 +163,7 @@ test('root config keeps the standalone provider order', () => {
   assert.equal(names[index + 1], 'api-not-found');
   const config = { plugins: registered.plugins.toSpliced(index, 1) };
   const standaloneProviders = config.plugins
-    .slice(4, -8)
+    .slice(4, -9)
     .map((plugin) => plugin.name);
   assert.equal(
     standaloneProviders.filter((name) => name === 'gemini-live-proxy').length,
@@ -179,9 +179,10 @@ test('root config keeps the standalone provider order', () => {
       .localProviderPlugins({ nominatimStorageDir })
       .map((plugin) => plugin.name),
   );
-  assert.equal(config.plugins.at(-9).name, 'gev-key-setup');
+  assert.equal(config.plugins.at(-10).name, 'gev-key-setup');
   // Token fallback follows real providers and local MCP before the API 404.
-  assert.equal(config.plugins.at(-8).name, 'local-mcp');
+  assert.equal(config.plugins.at(-9).name, 'local-mcp');
+  assert.equal(config.plugins.at(-8).name, 'live-rooms');
   assert.equal(config.plugins.at(-7).name, 'google-token-unavailable');
   // Dev-only, under its own path.
   assert.equal(config.plugins.at(-6).name, 'conformance-references');

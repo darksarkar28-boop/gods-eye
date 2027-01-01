@@ -7,6 +7,7 @@ import UiCheckbox from '../kit/UiCheckbox.vue';
 import UiIcon from '../kit/UiIcon.vue';
 import { followSelectorRootClass } from '../rail/rootClass.js';
 import { useFirstRunStore } from '../stores/firstRun.js';
+import ExplorerMissions from './panels/ExplorerMissions.vue';
 
 // While the launcher is on the page, `launcher-shown` is on the page root
 // (src/ui/rail/rootClass.js; first-run.css reads it). It follows the element
@@ -129,6 +130,7 @@ function onSuppress(event) {
         </div>
       </div>
 
+      <ExplorerMissions compact @view="controls?.choose('explore')" @layout="controls?.refreshLayout()" />
       <ul class="first-run-tips">
         <li class="first-run-tip first-run-tip--search">
           <span class="first-run-tip-art" aria-hidden="true"><UiIcon name="search" :size="null" /><i class="first-run-tip-caret"></i></span>

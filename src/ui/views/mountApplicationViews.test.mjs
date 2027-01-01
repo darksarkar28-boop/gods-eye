@@ -36,8 +36,16 @@ const hostNames = () =>
     host.getAttribute('data-gev-view'),
   );
 
-test('omitted views lose their hosts and the rest render', () => {
-  page(['welcome', 'provider-settings']);
+// Removing a host from the DOM does not unmount its Vue application. Give
+// each page its normal teardown before the next test replaces the hosts.
+function welcomePage(t) {
+  const names = ['welcome', 'provider-settings'];
+  page(names);
+  t.after(() => mountApplicationViews(document, { omit: names }));
+}
+
+test('omitted views lose their hosts and the rest render', (t) => {
+  welcomePage(t);
   mountApplicationViews(document, { omit: ['provider-settings'] });
   assert.deepEqual(hostNames(), ['welcome']);
   assert.equal(document.getElementById('key-setup-chip') === null, true);
@@ -46,8 +54,8 @@ test('omitted views lose their hosts and the rest render', () => {
   );
 });
 
-test('a view an earlier call rendered is unmounted when a later call omits it', () => {
-  page(['welcome', 'provider-settings']);
+test('a view an earlier call rendered is unmounted when a later call omits it', (t) => {
+  welcomePage(t);
   mountApplicationViews(document);
   assert.ok(document.getElementById('key-setup-chip'));
   mountApplicationViews(document, { omit: ['provider-settings'] });
@@ -78,8 +86,8 @@ test('unknown view names are refused, in the page or in the omit list', () => {
   );
 });
 
-test('createApplication leaves out the views its omitViews names', () => {
-  page(['welcome', 'provider-settings']);
+test('createApplication leaves out the views its omitViews names', (t) => {
+  welcomePage(t);
   const noop = () => ({});
   createApplication({
     createScene: noop,

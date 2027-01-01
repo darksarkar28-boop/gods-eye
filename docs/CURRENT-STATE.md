@@ -4952,6 +4952,14 @@ provides its confirmed toggle, taxa presets and fixed-order, nonempty legend.
 
 ## Sky background
 
+The Visual panel's **Sun and shadow planner** previews the selected UTC date and
+minute on terrain and 3D buildings. At the centre of the view it shows the
+geometric solar altitude, azimuth clockwise from true north, and golden hour
+(−4° to +6° solar altitude). Nearby buildings and mountains can obstruct the
+sun even above the geometric horizon. Scrubbing affects this view's sky while
+the world timeline continues independently. Turning the planner off restores
+the scene's lighting, shadows and timeline-driven sky.
+
 `src/render/cesium/starrySky.js` fills Cesium's `Scene#skyBox` slot with 9,096 Yale
 Bright Star Catalogue stars and a soft ESO/S. Brunier Milky Way. Both layers
 rotate from ICRF/J2000 into the Earth-fixed frame at the scene clock, with
@@ -11878,3 +11886,5 @@ Each solve enforces a unified two-rung hierarchy (`T1 ⊂ box set`,
   (`stableSampleHash` in `src/data/detectionCohort.js`), and `satellites`
   assigns tiered salience using resolved `satelliteClass` (`ISS` / space
   stations highest) with uncapped orbital detection candidates.
+
+Deploy the viewer bundle and open the sun study in the Visual panel. Scrub across midnight UTC, close it and confirm replay time resumes. Shadow settings are temporary. Close the study before restoring the previous bundle. No database changes are required.

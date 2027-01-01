@@ -1523,3 +1523,30 @@ test('decoded timed layer retains last drawn slot across scrubs until incoming s
   assert.equal(slot2.isDestroyed(), true, 'gap clears retained slot');
   assert.equal(frameLayers().length, 0);
 });
+
+test('sun study casts and receives terrain shadows while preserving sky preferences and shadow mode', () => {
+  const scene = fakeScene();
+  scene.globe.shadows = Cesium.ShadowMode.RECEIVE_ONLY;
+  scene.shadowMap = { enabled: false };
+  const { port, dispose } = createCesiumGlobe(
+    { scene },
+    { capabilities: new Set([...ALL, 'sunStudy']), requestRender() {} },
+  );
+  const release = port.sky.beginSunStudy();
+  assert.equal(port.sky.get().lighting, true);
+  assert.equal(scene.globe.shadows, Cesium.ShadowMode.ENABLED);
+  assert.equal(scene.shadowMap.enabled, true);
+  release();
+  assert.equal(port.sky.get().lighting, false);
+  assert.equal(scene.globe.shadows, Cesium.ShadowMode.RECEIVE_ONLY);
+  assert.equal(scene.shadowMap.enabled, false);
+  scene.shadowMap.enabled = true;
+  port.sky.beginSunStudy();
+  release(); // A stale release cannot end the new session.
+  assert.equal(scene.globe.shadows, Cesium.ShadowMode.ENABLED);
+  port.sky.set({ lighting: true });
+  dispose();
+  assert.equal(scene.globe.enableLighting, true);
+  assert.equal(scene.shadowMap.enabled, true);
+  assert.equal(scene.globe.shadows, Cesium.ShadowMode.RECEIVE_ONLY);
+});

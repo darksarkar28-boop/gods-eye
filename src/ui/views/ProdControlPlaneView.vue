@@ -1,6 +1,7 @@
 <script setup>
 import {computed, onBeforeUnmount, ref} from 'vue';
 import {t} from '../../i18n/index.js';
+import BroadcastReelView from './BroadcastReelView.vue';
 import VolumeRuleView from './VolumeRuleView.vue';
 import PlaybackCursorView from './PlaybackCursorView.vue';
 import GnssHeatmapView from './GnssHeatmapView.vue';
@@ -18,7 +19,15 @@ const gnss=computed(()=>slug.value==='gps-gnss-spoofing-jamming-heatmap');
 const domainForm=ref(null);
 const playback=computed(()=>slug.value==='4d-temporal-incident-playback-scrubber');
 const currentFeature=computed(()=>slug.value==='3d-volumetric-geofence-alert-rules');
-const domainActive=computed(()=>playback.value||currentFeature.value);
+const reel=computed(()=>slug.value==='blender-r09-4k-broadcast-reel-export');
+const reelReady=ref(true);
+async function requestReel(row,action,signal){
+ const headers=key.value.trim()?{'x-api-key':key.value.trim()}:{};
+ const response=await fetch(root+resource.value+'/'+row.id+'/'+action,{headers,signal,credentials:'same-origin',redirect:'error',cache:'no-store'});
+ if(!response.ok)throw Error(String(response.status));
+ return response;
+}
+const domainActive=computed(()=>reel.value||playback.value||currentFeature.value);
 function changeDomain(row,patch){return mutate('PATCH',row,{...patch,version:row.version})}
 const resource=computed(()=>'/'+slug.value+(gnss.value||domainActive.value?'':'/control'));
 const polygons=ref([]);
@@ -109,7 +118,7 @@ function mutate(method,record,data){
  });
 }
 function save(){
- if(!validTitle.value)return;
+ if(!validTitle.value||(reel.value&&!editing.value&&!reelReady.value))return;
  const row=editing.value;
  return mutate(row?'PATCH':'POST',row,row?{title:title.value,version:row.version}:{title:title.value,...domainForm.value?.createFields()});
 }
@@ -130,24 +139,25 @@ function save(){
    <template v-if="page">
     <PlaybackCursorView :read-frames="readFrames" v-if="playback" ref="domainForm" :items="page.items" :busy="busy" :write="write" @change="changeDomain" />
     <VolumeRuleView v-if="currentFeature" ref="domainForm" :items="page.items" :busy="busy" :write="write" @change="changeDomain" />
+    <BroadcastReelView v-if="reel" ref="domainForm" :items="page.items" :write="write" :busy="busy" :request="requestReel" @change="changeDomain" @ready="reelReady=$event" @refresh="refresh(page.offset)" />
     <GnssHeatmapView v-if="gnss" :features="polygons" :items="page.items" :busy="busy" :write="write" @report="report" @refresh="refresh(page.offset)" />
     <p v-else role="status">{{ t('{total} records · {writes} changes',{total:page.total,writes:page.writes}) }}</p>
     <form v-if="write" @submit.prevent="save">
      <input id="prod-title" :aria-label="t('Notes')" :placeholder="t('Notes')" v-model.trim="title" required maxlength="320" :aria-invalid="title.length>0&&!validTitle" :disabled="busy"/>
-     <UiButton id="prod-save" type="submit" variant="primary" :disabled="busy||!validTitle">{{ editing?t('Save'):t('ADD') }}</UiButton>
+     <UiButton id="prod-save" type="submit" variant="primary" :disabled="busy||!validTitle||(reel&&!editing&&!reelReady)">{{ editing?t('Save'):t('ADD') }}</UiButton>
      <UiButton v-if="editing" type="button" variant="action" :disabled="busy" @click="clearForm">{{ t('Cancel') }}</UiButton>
     </form>
     <p v-if="!page.total">{{ t('none yet') }}</p>
     <article v-for="row of page.items" :key="row.id" :data-status="row.status">
      <strong>{{ row.title }}</strong>
-     <small>{{ row.status==='active'?t('Active'):t('Paused') }} · {{ row.version }}</small>
+     <small>{{ reel?row.status:row.status==='active'?t('Active'):t('Paused') }} · {{ row.version }}</small>
      <div v-if="removing===row.id" class="actions">
       <UiButton variant="action" class="confirm-remove" tone="danger" :disabled="busy" @click="mutate('DELETE',row,{version:row.version})">{{ t('DELETE') }}</UiButton>
       <UiButton variant="action" :disabled="busy" @click="removing=null">{{ t('Cancel') }}</UiButton>
      </div>
      <div v-else class="actions">
       <UiButton v-if="write" class="edit" variant="action" :disabled="busy" @click="clearForm(); editing=row; title=row.title">{{ t('EDIT DETAILS') }}</UiButton>
-      <UiButton v-if="write" variant="action" class="toggle" :disabled="busy" @click="mutate('PATCH',row,{status:row.status==='active'?'paused':'active',version:row.version})">{{ row.status==='active'?t('DISABLE'):t('ENABLE') }}</UiButton>
+      <UiButton v-if="write&&!reel" variant="action" class="toggle" :disabled="busy" @click="mutate('PATCH',row,{status:row.status==='active'?'paused':'active',version:row.version})">{{ row.status==='active'?t('DISABLE'):t('ENABLE') }}</UiButton>
       <UiButton v-if="remove" class="remove" variant="action" :disabled="busy" @click="removing=row.id">{{ t('Remove') }}</UiButton>
      </div>
     </article>

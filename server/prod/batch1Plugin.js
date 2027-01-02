@@ -1,3 +1,4 @@
+import { createF07RouteHandler } from './routes/f07BlenderExportRoute.js';
 import { createF02Route } from './f02Route.js';
 import { createF03Route } from './f03Route.js';
 import { createF42Service } from '../../geo/gnss-heatmap/gps_gnss_spoofing_jamming_heatmap_service.js';
@@ -35,8 +36,10 @@ export function storagePath(
 }
 
 export function prodBatch1Plugin(options = {}) {
-  let shared, router;
+  let shared, router, reels;
   const close = () => {
+    reels?.close();
+    reels = null;
     router = null;
     shared?.close();
     shared = null;
@@ -56,7 +59,14 @@ export function prodBatch1Plugin(options = {}) {
             db: shared.db,
             signingSecret,
             domain: (helpers) => {
+              reels = createF07RouteHandler({
+                ...helpers,
+                db: shared.db,
+                root: server.config?.root,
+                ...options.reels,
+              });
               const handlers = [
+                reels,
                 createF42RouteHandler({ ...helpers, service }),
                 createF02Route({ ...helpers, db: shared.db }),
                 createF03Route({ ...helpers, db: shared.db }),

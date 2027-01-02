@@ -1,3 +1,11 @@
+import { bindWorkspaceGlobe } from '../ui/stores/globeWorkspace.js';
+import {
+  findFrame,
+  findQuery,
+  findCamera,
+  canvasOf,
+} from '../render/rendererOf.js';
+import { groundAtViewCentre } from '../render/viewCentre.js';
 import { followedOf, onFollowChanged } from '../data/followed.js';
 import { getSelectedEntityContext } from '../data/contextStore.js';
 import { LAYER_RESTORE_ORIGINS } from '../data/layerState.js';
@@ -510,6 +518,18 @@ export function createApplicationTools({
   // loop burning behind a hidden tab.
   syncVisibilitySuspension();
 
+  defer(
+    bindWorkspaceGlobe({
+      annotations,
+      dataManager,
+      frame: findFrame(viewer),
+      camera: findCamera(viewer),
+      query: findQuery(viewer),
+      canvas: canvasOf(viewer),
+      centre: () => groundAtViewCentre(viewer),
+      tileset: scene.qaHandles?.tileset ?? tileset,
+    }),
+  );
   window.__godsEyeView = Object.defineProperties(
     {
       viewer,

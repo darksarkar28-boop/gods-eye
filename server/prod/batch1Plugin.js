@@ -1,4 +1,5 @@
 import { createF02Route } from './f02Route.js';
+import { createF03Route } from './f03Route.js';
 import { createF42Service } from '../../geo/gnss-heatmap/gps_gnss_spoofing_jamming_heatmap_service.js';
 import { createF42RouteHandler } from './routes/f42GnssHeatmapRoute.js';
 import fs from 'node:fs';
@@ -58,6 +59,7 @@ export function prodBatch1Plugin(options = {}) {
               const handlers = [
                 createF42RouteHandler({ ...helpers, service }),
                 createF02Route({ ...helpers, db: shared.db }),
+                createF03Route({ ...helpers, db: shared.db }),
               ];
               return async (...args) => {
                 for (const handle of handlers)

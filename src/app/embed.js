@@ -419,6 +419,11 @@ export function installViews({
   // A framing page talks to the app across frames; an inline panel shares
   // the page with it and talks through the page's own window.
   const peer = isEmbeddedInline() ? windowRef : windowRef.parent;
+  // The public SDK moves the camera. The existing panel protocol can also
+  // restore a complete view, including layers and annotations.
+  const keyed =
+    !isEmbeddedInline() &&
+    new URLSearchParams(location?.search || '').has('embedKey');
   // Answers go back only to the origin that asked. An inline panel posts to
   // its own window, and a sandboxed framing page has no origin to name.
   const post = (message, origin = '*') => {
@@ -429,6 +434,8 @@ export function installViews({
   const onMessage = (event) => {
     if (event.source !== peer || event.data?.type !== EMBED_VIEW_MESSAGE)
       return;
+    // Keyed embeds require a named parent for origin-specific replies.
+    if (keyed && (!event.origin || event.origin === 'null')) return;
     const { id = null } = event.data;
     const replyOrigin =
       isEmbeddedInline() || !event.origin || event.origin === 'null'
@@ -436,7 +443,9 @@ export function installViews({
         : event.origin;
     let view;
     try {
-      view = createView(event.data.view);
+      view = createView(
+        keyed ? { camera: event.data.view?.camera } : event.data.view,
+      );
     } catch (error) {
       post(
         {
@@ -454,7 +463,7 @@ export function installViews({
     const autoOpen = !isEmbeddedInline() || event.data.fresh === true;
     // Photos asked for without a point open where the camera looks, measured
     // from the ground under it, as show_in_gods_eye_view places them.
-    const asked = event.data.view?.street_level;
+    const asked = keyed ? null : event.data.view?.street_level;
     const unplaced =
       asked &&
       typeof asked === 'object' &&
@@ -496,13 +505,15 @@ export function installViews({
               street_level: { ...asked, ...point },
             });
         }
-        const steps = await applyView(view, {
-          viewer,
-          dataManager,
-          run,
-          signal,
-          autoOpen,
-        });
+        const steps = keyed
+          ? [{ step: 'camera', ok: await flyTo(viewer, view.camera) }]
+          : await applyView(view, {
+              viewer,
+              dataManager,
+              run,
+              signal,
+              autoOpen,
+            });
         post(
           {
             type: EMBED_APPLIED_MESSAGE,

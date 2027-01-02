@@ -1,3 +1,4 @@
+import { createF02Route } from './f02Route.js';
 import { createF42Service } from '../../geo/gnss-heatmap/gps_gnss_spoofing_jamming_heatmap_service.js';
 import { createF42RouteHandler } from './routes/f42GnssHeatmapRoute.js';
 import fs from 'node:fs';
@@ -53,7 +54,17 @@ export function prodBatch1Plugin(options = {}) {
           router = createControlPlane({
             db: shared.db,
             signingSecret,
-            domain: (helpers) => createF42RouteHandler({ ...helpers, service }),
+            domain: (helpers) => {
+              const handlers = [
+                createF42RouteHandler({ ...helpers, service }),
+                createF02Route({ ...helpers, db: shared.db }),
+              ];
+              return async (...args) => {
+                for (const handle of handlers)
+                  if (await handle(...args)) return true;
+                return false;
+              };
+            },
           });
         }
         if (!(await router.handleRequest(req, res))) next();

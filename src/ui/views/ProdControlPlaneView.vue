@@ -1,6 +1,7 @@
 <script setup>
 import {computed, onBeforeUnmount, ref} from 'vue';
 import {t} from '../../i18n/index.js';
+import PlaybackCursorView from './PlaybackCursorView.vue';
 import GnssHeatmapView from './GnssHeatmapView.vue';
 import UiSelect from '../kit/UiSelect.js';
 import UiButton from '../kit/UiButton.vue';
@@ -13,8 +14,18 @@ const titleLength=computed(()=>Array.from(title.value.trim()).length);
 const validTitle=computed(()=>titleLength.value>=3 && titleLength.value<=160);
 const choices=computed(()=>features.value.map(f=>({value:f.slug,label:f.featureId+' · '+f.label})));
 const gnss=computed(()=>slug.value==='gps-gnss-spoofing-jamming-heatmap');
-const resource=computed(()=>'/'+slug.value+(gnss.value?'':'/control'));
+const domainForm=ref(null);
+const domainActive=computed(()=>slug.value==='4d-temporal-incident-playback-scrubber');
+function changeDomain(row,patch){return mutate('PATCH',row,{...patch,version:row.version})}
+const resource=computed(()=>'/'+slug.value+(gnss.value||domainActive.value?'':'/control'));
 const polygons=ref([]);
+async function readFrames(row,from,offset,limit,signal){
+ const headers=key.value.trim()?{'x-api-key':key.value.trim()}:{};
+ const query=new URLSearchParams({version:row.version,from,offset,limit});
+ const response=await fetch(root+resource.value+'/'+row.id+'/frames?'+query,{headers,signal:AbortSignal.any([signal,AbortSignal.timeout(15000)]),credentials:'same-origin',cache:'no-store',redirect:'error'});
+ if(!response.ok)throw Error(String(response.status));
+ return response.json();
+}
 function report(sample){
  return run(async send=>{
   await send(resource.value+'/samples','POST',sample);
@@ -97,7 +108,7 @@ function mutate(method,record,data){
 function save(){
  if(!validTitle.value)return;
  const row=editing.value;
- return mutate(row?'PATCH':'POST',row,row?{title:title.value,version:row.version}:{title:title.value});
+ return mutate(row?'PATCH':'POST',row,row?{title:title.value,version:row.version}:{title:title.value,...domainForm.value?.createFields()});
 }
 </script>
 
@@ -114,6 +125,7 @@ function save(){
    <p v-if="busy" role="status">{{ t('Loading') }}</p>
    <p v-if="failure" role="alert">{{ failure }}</p>
    <template v-if="page">
+    <PlaybackCursorView :read-frames="readFrames" v-if="domainActive" ref="domainForm" :items="page.items" :busy="busy" :write="write" @change="changeDomain" />
     <GnssHeatmapView v-if="gnss" :features="polygons" :items="page.items" :busy="busy" :write="write" @report="report" @refresh="refresh(page.offset)" />
     <p v-else role="status">{{ t('{total} records · {writes} changes',{total:page.total,writes:page.writes}) }}</p>
     <form v-if="write" @submit.prevent="save">

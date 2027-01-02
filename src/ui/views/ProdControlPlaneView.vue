@@ -1,6 +1,7 @@
 <script setup>
 import {computed, onBeforeUnmount, ref} from 'vue';
 import {t} from '../../i18n/index.js';
+import EntityGraphView from './EntityGraphView.vue';
 import VolumeRuleView from './VolumeRuleView.vue';
 import PlaybackCursorView from './PlaybackCursorView.vue';
 import GnssHeatmapView from './GnssHeatmapView.vue';
@@ -17,8 +18,10 @@ const choices=computed(()=>features.value.map(f=>({value:f.slug,label:f.featureI
 const gnss=computed(()=>slug.value==='gps-gnss-spoofing-jamming-heatmap');
 const domainForm=ref(null);
 const playback=computed(()=>slug.value==='4d-temporal-incident-playback-scrubber');
-const currentFeature=computed(()=>slug.value==='3d-volumetric-geofence-alert-rules');
-const domainActive=computed(()=>playback.value||currentFeature.value);
+const imported=computed(()=>slug.value==='osint-entity-sanctions-graph-r42');
+const volume=computed(()=>slug.value==='3d-volumetric-geofence-alert-rules');
+const domainActive=computed(()=>playback.value||volume.value||imported.value);
+const canImport=ref(false);
 function changeDomain(row,patch){return mutate('PATCH',row,{...patch,version:row.version})}
 const resource=computed(()=>'/'+slug.value+(gnss.value||domainActive.value?'':'/control'));
 const polygons=ref([]);
@@ -109,7 +112,7 @@ function mutate(method,record,data){
  });
 }
 function save(){
- if(!validTitle.value)return;
+ if(!validTitle.value||(!editing.value&&imported.value&&!canImport.value))return;
  const row=editing.value;
  return mutate(row?'PATCH':'POST',row,row?{title:title.value,version:row.version}:{title:title.value,...domainForm.value?.createFields()});
 }
@@ -129,25 +132,26 @@ function save(){
    <p v-if="failure" role="alert">{{ failure }}</p>
    <template v-if="page">
     <PlaybackCursorView :read-frames="readFrames" v-if="playback" ref="domainForm" :items="page.items" :busy="busy" :write="write" @change="changeDomain" />
-    <VolumeRuleView v-if="currentFeature" ref="domainForm" :items="page.items" :busy="busy" :write="write" @change="changeDomain" />
+    <EntityGraphView v-if="imported" ref="domainForm" :items="page.items" :busy="busy" :write="write" @change="changeDomain" @ready="canImport=$event" />
+    <VolumeRuleView v-if="volume" ref="domainForm" :items="page.items" :busy="busy" :write="write" @change="changeDomain" />
     <GnssHeatmapView v-if="gnss" :features="polygons" :items="page.items" :busy="busy" :write="write" @report="report" @refresh="refresh(page.offset)" />
     <p v-else role="status">{{ t('{total} records · {writes} changes',{total:page.total,writes:page.writes}) }}</p>
     <form v-if="write" @submit.prevent="save">
      <input id="prod-title" :aria-label="t('Notes')" :placeholder="t('Notes')" v-model.trim="title" required maxlength="320" :aria-invalid="title.length>0&&!validTitle" :disabled="busy"/>
-     <UiButton id="prod-save" type="submit" variant="primary" :disabled="busy||!validTitle">{{ editing?t('Save'):t('ADD') }}</UiButton>
+     <UiButton id="prod-save" type="submit" variant="primary" :disabled="busy||!validTitle||(!editing&&imported&&!canImport)">{{ editing?t('Save'):t('ADD') }}</UiButton>
      <UiButton v-if="editing" type="button" variant="action" :disabled="busy" @click="clearForm">{{ t('Cancel') }}</UiButton>
     </form>
     <p v-if="!page.total">{{ t('none yet') }}</p>
     <article v-for="row of page.items" :key="row.id" :data-status="row.status">
      <strong>{{ row.title }}</strong>
-     <small>{{ row.status==='active'?t('Active'):t('Paused') }} · {{ row.version }}</small>
+     <small>{{ imported?row.status:row.status==='active'?t('Active'):t('Paused') }} · {{ row.version }}</small>
      <div v-if="removing===row.id" class="actions">
       <UiButton variant="action" class="confirm-remove" tone="danger" :disabled="busy" @click="mutate('DELETE',row,{version:row.version})">{{ t('DELETE') }}</UiButton>
       <UiButton variant="action" :disabled="busy" @click="removing=null">{{ t('Cancel') }}</UiButton>
      </div>
      <div v-else class="actions">
       <UiButton v-if="write" class="edit" variant="action" :disabled="busy" @click="clearForm(); editing=row; title=row.title">{{ t('EDIT DETAILS') }}</UiButton>
-      <UiButton v-if="write" variant="action" class="toggle" :disabled="busy" @click="mutate('PATCH',row,{status:row.status==='active'?'paused':'active',version:row.version})">{{ row.status==='active'?t('DISABLE'):t('ENABLE') }}</UiButton>
+      <UiButton v-if="write" variant="action" class="toggle" :disabled="busy" @click="mutate('PATCH',row,{status:row.status==='active'?(imported?'archived':'paused'):'active',version:row.version})">{{ row.status==='active'?t('DISABLE'):t('ENABLE') }}</UiButton>
       <UiButton v-if="remove" class="remove" variant="action" :disabled="busy" @click="removing=row.id">{{ t('Remove') }}</UiButton>
      </div>
     </article>

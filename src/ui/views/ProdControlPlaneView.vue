@@ -1,6 +1,7 @@
 <script setup>
 import {computed, onBeforeUnmount, ref} from 'vue';
 import {t} from '../../i18n/index.js';
+import SituationRoomView from './SituationRoomView.vue';
 import VolumeRuleView from './VolumeRuleView.vue';
 import PlaybackCursorView from './PlaybackCursorView.vue';
 import GnssHeatmapView from './GnssHeatmapView.vue';
@@ -17,8 +18,9 @@ const choices=computed(()=>features.value.map(f=>({value:f.slug,label:f.featureI
 const gnss=computed(()=>slug.value==='gps-gnss-spoofing-jamming-heatmap');
 const domainForm=ref(null);
 const playback=computed(()=>slug.value==='4d-temporal-incident-playback-scrubber');
-const currentFeature=computed(()=>slug.value==='3d-volumetric-geofence-alert-rules');
-const domainActive=computed(()=>playback.value||currentFeature.value);
+const currentFeature=computed(()=>slug.value==='r11-collaborative-crdt-situation-rooms');
+const volume=computed(()=>slug.value==='3d-volumetric-geofence-alert-rules');
+const domainActive=computed(()=>playback.value||volume.value||currentFeature.value);
 function changeDomain(row,patch){return mutate('PATCH',row,{...patch,version:row.version})}
 const resource=computed(()=>'/'+slug.value+(gnss.value||domainActive.value?'':'/control'));
 const polygons=ref([]);
@@ -28,6 +30,23 @@ async function readFrames(row,from,offset,limit,signal){
  const response=await fetch(root+resource.value+'/'+row.id+'/frames?'+query,{headers,signal:AbortSignal.any([signal,AbortSignal.timeout(15000)]),credentials:'same-origin',cache:'no-store',redirect:'error'});
  if(!response.ok)throw Error(String(response.status));
  return response.json();
+}
+async function subscribeRoom(row,signal,onUpdate){
+ const headers=key.value.trim()?{'x-api-key':key.value.trim()}:{};
+ const result=await fetch(root+resource.value+'/'+row.id+'/events',{headers,signal,redirect:'error',credentials:'same-origin',cache:'no-store'});
+ if(!result.ok)throw Error(String(result.status));
+ let pending='';
+ for await(const chunk of result.body.pipeThrough(new TextDecoderStream())){
+   pending+=chunk;
+   const lines=pending.split('\n\n');pending=lines.pop();
+   for(const line of lines){
+    if(!line.startsWith('data: '))continue;
+    const event=JSON.parse(line.slice(6));
+    onUpdate(event);
+    if(event.revoked){page.value=null;clearForm();return}
+    if(event.changed&&!busy.value)await run(send=>list(send,page.value.offset));
+   }
+ }
 }
 function report(sample){
  return run(async send=>{
@@ -104,7 +123,7 @@ function mutate(method,record,data){
  return run(async send=>{
    const offset=page.value.offset;
    await send(resource.value+(record?'/'+record.id:''),method,data);
-   clearForm();page.value=null;
+   clearForm();if(!currentFeature.value||method!=="PATCH")page.value=null;
    await list(send,method==='POST'?0:offset);
  });
 }
@@ -129,7 +148,8 @@ function save(){
    <p v-if="failure" role="alert">{{ failure }}</p>
    <template v-if="page">
     <PlaybackCursorView :read-frames="readFrames" v-if="playback" ref="domainForm" :items="page.items" :busy="busy" :write="write" @change="changeDomain" />
-    <VolumeRuleView v-if="currentFeature" ref="domainForm" :items="page.items" :busy="busy" :write="write" @change="changeDomain" />
+    <SituationRoomView :subscribe-room="subscribeRoom" v-if="currentFeature" ref="domainForm" :items="page.items" :busy="busy" :write="write" @change="changeDomain" />
+    <VolumeRuleView v-if="volume" ref="domainForm" :items="page.items" :busy="busy" :write="write" @change="changeDomain" />
     <GnssHeatmapView v-if="gnss" :features="polygons" :items="page.items" :busy="busy" :write="write" @report="report" @refresh="refresh(page.offset)" />
     <p v-else role="status">{{ t('{total} records · {writes} changes',{total:page.total,writes:page.writes}) }}</p>
     <form v-if="write" @submit.prevent="save">

@@ -883,7 +883,15 @@ export function cameraChecks() {
           r.destroy();
           return { skip: 'no motionSegments' };
         }
-        const t0 = r.frame.time();
+        // Anchor the first render too. A live clock can advance between
+        // creating the segment and measuring its initial range.
+        const t0 = Date.UTC(2026, 0, 1);
+        r.frame.setTime(t0);
+        // The GPU icon set uses the last rendered scene time for its epoch.
+        // Commit the new clock before storing segment times in float buffers.
+        const ready = r.frame.renderOnce({ timeoutMs: 5000 });
+        await h.frame(r);
+        await ready;
         const from = h.toEcef({ lon: -97.74, lat: 30.27, height: 1000 });
         const to = h.toEcef({ lon: -97.7, lat: 30.27, height: 1000 });
         const set = r.draw.icons({

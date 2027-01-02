@@ -1,6 +1,7 @@
 <script setup>
 import {computed, onBeforeUnmount, ref} from 'vue';
 import {t} from '../../i18n/index.js';
+import GlobePipelineView from './GlobePipelineView.vue';
 import VolumeRuleView from './VolumeRuleView.vue';
 import PlaybackCursorView from './PlaybackCursorView.vue';
 import GnssHeatmapView from './GnssHeatmapView.vue';
@@ -17,8 +18,9 @@ const choices=computed(()=>features.value.map(f=>({value:f.slug,label:f.featureI
 const gnss=computed(()=>slug.value==='gps-gnss-spoofing-jamming-heatmap');
 const domainForm=ref(null);
 const playback=computed(()=>slug.value==='4d-temporal-incident-playback-scrubber');
-const currentFeature=computed(()=>slug.value==='3d-volumetric-geofence-alert-rules');
-const domainActive=computed(()=>playback.value||currentFeature.value);
+const currentFeature=computed(()=>slug.value==='webgpu-3d-tiles-100k-track-globe');
+const volume=computed(()=>slug.value==='3d-volumetric-geofence-alert-rules');
+const domainActive=computed(()=>playback.value||volume.value||currentFeature.value);
 function changeDomain(row,patch){return mutate('PATCH',row,{...patch,version:row.version})}
 const resource=computed(()=>'/'+slug.value+(gnss.value||domainActive.value?'':'/control'));
 const polygons=ref([]);
@@ -129,7 +131,8 @@ function save(){
    <p v-if="failure" role="alert">{{ failure }}</p>
    <template v-if="page">
     <PlaybackCursorView :read-frames="readFrames" v-if="playback" ref="domainForm" :items="page.items" :busy="busy" :write="write" @change="changeDomain" />
-    <VolumeRuleView v-if="currentFeature" ref="domainForm" :items="page.items" :busy="busy" :write="write" @change="changeDomain" />
+    <GlobePipelineView v-if="currentFeature" ref="domainForm" :items="page.items" :busy="busy" :write="write" @change="changeDomain" />
+    <VolumeRuleView v-if="volume" ref="domainForm" :items="page.items" :busy="busy" :write="write" @change="changeDomain" />
     <GnssHeatmapView v-if="gnss" :features="polygons" :items="page.items" :busy="busy" :write="write" @report="report" @refresh="refresh(page.offset)" />
     <p v-else role="status">{{ t('{total} records · {writes} changes',{total:page.total,writes:page.writes}) }}</p>
     <form v-if="write" @submit.prevent="save">

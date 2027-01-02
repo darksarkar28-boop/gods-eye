@@ -1,6 +1,7 @@
 <script setup>
 import {computed, onBeforeUnmount, ref} from 'vue';
 import {t} from '../../i18n/index.js';
+import VolumeRuleView from './VolumeRuleView.vue';
 import PlaybackCursorView from './PlaybackCursorView.vue';
 import GnssHeatmapView from './GnssHeatmapView.vue';
 import UiSelect from '../kit/UiSelect.js';
@@ -15,7 +16,9 @@ const validTitle=computed(()=>titleLength.value>=3 && titleLength.value<=160);
 const choices=computed(()=>features.value.map(f=>({value:f.slug,label:f.featureId+' · '+f.label})));
 const gnss=computed(()=>slug.value==='gps-gnss-spoofing-jamming-heatmap');
 const domainForm=ref(null);
-const domainActive=computed(()=>slug.value==='4d-temporal-incident-playback-scrubber');
+const playback=computed(()=>slug.value==='4d-temporal-incident-playback-scrubber');
+const currentFeature=computed(()=>slug.value==='3d-volumetric-geofence-alert-rules');
+const domainActive=computed(()=>playback.value||currentFeature.value);
 function changeDomain(row,patch){return mutate('PATCH',row,{...patch,version:row.version})}
 const resource=computed(()=>'/'+slug.value+(gnss.value||domainActive.value?'':'/control'));
 const polygons=ref([]);
@@ -125,7 +128,8 @@ function save(){
    <p v-if="busy" role="status">{{ t('Loading') }}</p>
    <p v-if="failure" role="alert">{{ failure }}</p>
    <template v-if="page">
-    <PlaybackCursorView :read-frames="readFrames" v-if="domainActive" ref="domainForm" :items="page.items" :busy="busy" :write="write" @change="changeDomain" />
+    <PlaybackCursorView :read-frames="readFrames" v-if="playback" ref="domainForm" :items="page.items" :busy="busy" :write="write" @change="changeDomain" />
+    <VolumeRuleView v-if="currentFeature" ref="domainForm" :items="page.items" :busy="busy" :write="write" @change="changeDomain" />
     <GnssHeatmapView v-if="gnss" :features="polygons" :items="page.items" :busy="busy" :write="write" @report="report" @refresh="refresh(page.offset)" />
     <p v-else role="status">{{ t('{total} records · {writes} changes',{total:page.total,writes:page.writes}) }}</p>
     <form v-if="write" @submit.prevent="save">
